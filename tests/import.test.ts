@@ -101,6 +101,22 @@ describe('official timetable detection', () => {
     expect(blocks).toContain('1 8+2 pink 1/2'); // SMF
   });
 
+  it('finds every booking of a room, even where a title fills the hour', () => {
+    const r = fixture('room-T-211');
+    const blocks = summary(detectBlocks(r, detectGeometry(r)!));
+    expect(blocks).toHaveLength(20);
+    expect(blocks).toContain('1 12+2 pink 0/1'); // YKM1ex, on no program timetable
+    expect(blocks).toContain('0 13+5 grey 0/1'); // Rez.QNI
+    expect(blocks).toContain('4 13+1 grey 0/1'); // Rez. KM
+  });
+
+  it('keeps the whole block when a long lecturer name runs over the room', () => {
+    const r = fixture('room-B-210');
+    const blocks = summary(detectBlocks(r, detectGeometry(r)!));
+    expect(blocks).toContain('2 13+2 blue 0/1'); // AIZM
+    expect(blocks).toContain('4 12+2 blue 0/1'); // ZONK
+  });
+
   it('works on zoomed, cropped screenshots', () => {
     const shot = screenshot(fixture('Bc1JCF1'), 2, 37, 23);
     const g = detectGeometry(shot)!;
