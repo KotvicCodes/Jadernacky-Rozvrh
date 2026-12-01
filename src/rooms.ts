@@ -102,17 +102,22 @@ export function findFreeRooms(
   };
 }
 
+/** Hours in a usual teaching block: 8:00–10:00, 10:00–12:00 and so on. */
+const BLOCK_HOURS = 2;
+
 /**
- * Weekday and start the dialog opens with: the hour in progress, by the
- * device's clock. Outside teaching hours it is the next hour a lesson can
- * start, so evenings and weekends lead to 8:00 on the next weekday.
+ * Time the dialog opens with: the two-hour block in progress, by the device's
+ * clock (9:30 gives 8:00–10:00). Outside teaching hours it is the next block,
+ * so evenings and weekends lead to 8:00 on the next weekday.
  */
-export function currentSlot(now: Date): Pick<Slot, 'day' | 'start'> {
+export function currentSlot(now: Date): Slot {
+  const duration = BLOCK_HOURS;
   const day = (now.getDay() + 6) % 7; // Monday = 0
   const hour = now.getHours();
-  if (day >= DAYS.length) return { day: 0, start: FIRST_HOUR };
-  if (hour >= LAST_HOUR) return { day: (day + 1) % DAYS.length, start: FIRST_HOUR };
-  return { day, start: Math.max(hour, FIRST_HOUR) };
+  if (day >= DAYS.length) return { day: 0, start: FIRST_HOUR, duration };
+  if (hour >= LAST_HOUR) return { day: (day + 1) % DAYS.length, start: FIRST_HOUR, duration };
+  const block = Math.max(0, Math.floor((hour - FIRST_HOUR) / BLOCK_HOURS));
+  return { day, start: FIRST_HOUR + block * BLOCK_HOURS, duration };
 }
 
 /** The user's own lessons at that time. */

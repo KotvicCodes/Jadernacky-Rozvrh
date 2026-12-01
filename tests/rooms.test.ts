@@ -111,26 +111,30 @@ describe('currentSlot', () => {
   // Local time, as on the device; 7 December 2026 is a Monday.
   const at = (date: number, hour: number, minute = 0) => currentSlot(new Date(2026, 11, date, hour, minute));
 
-  it('is the hour in progress on a weekday', () => {
-    expect(at(7, 8)).toEqual({ day: 0, start: 8 });
-    expect(at(8, 16, 24)).toEqual({ day: 1, start: 16 });
-    expect(at(11, 19, 59)).toEqual({ day: 4, start: 19 });
+  it('is the two-hour block in progress on a weekday', () => {
+    expect(at(7, 8)).toEqual({ day: 0, start: 8, duration: 2 });
+    expect(at(7, 9, 30)).toEqual({ day: 0, start: 8, duration: 2 });
+    expect(at(7, 9, 59)).toEqual({ day: 0, start: 8, duration: 2 });
+    expect(at(7, 10)).toEqual({ day: 0, start: 10, duration: 2 });
+    expect(at(8, 17, 24)).toEqual({ day: 1, start: 16, duration: 2 });
+    // The last block ends with the timetable.
+    expect(at(11, 19, 59)).toEqual({ day: 4, start: 18, duration: 2 });
   });
 
-  it('is the next teaching hour before the first one, in the evening and at weekends', () => {
-    expect(at(8, 0)).toEqual({ day: 1, start: 8 });
-    expect(at(8, 7, 59)).toEqual({ day: 1, start: 8 });
-    expect(at(8, 20)).toEqual({ day: 2, start: 8 });
+  it('is the next block before the first one, in the evening and at weekends', () => {
+    expect(at(8, 0)).toEqual({ day: 1, start: 8, duration: 2 });
+    expect(at(8, 7, 59)).toEqual({ day: 1, start: 8, duration: 2 });
+    expect(at(8, 20)).toEqual({ day: 2, start: 8, duration: 2 });
     // Friday evening, Saturday and Sunday lead to Monday.
-    expect(at(11, 20)).toEqual({ day: 0, start: 8 });
-    expect(at(12, 12)).toEqual({ day: 0, start: 8 });
-    expect(at(13, 23, 59)).toEqual({ day: 0, start: 8 });
+    expect(at(11, 20)).toEqual({ day: 0, start: 8, duration: 2 });
+    expect(at(12, 12)).toEqual({ day: 0, start: 8, duration: 2 });
+    expect(at(13, 23, 59)).toEqual({ day: 0, start: 8, duration: 2 });
   });
 });
 
 describe('Volné učebny dialog', () => {
-  // Only the date is mocked: Tuesday 1 December 2026, 16:24.
-  beforeEach(() => { vi.setSystemTime(new Date(2026, 11, 1, 16, 24)); });
+  // Only the date is mocked: Tuesday 1 December 2026, 17:24.
+  beforeEach(() => { vi.setSystemTime(new Date(2026, 11, 1, 17, 24)); });
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -211,7 +215,7 @@ describe('Volné učebny dialog', () => {
     expect(loadState().schedules[0]!.lessons).toEqual(own);
   });
 
-  it('opens with the current weekday and hour, read again each time', async () => {
+  it('opens with the current weekday and two-hour block, read again each time', async () => {
     const lessons = [draft(1, 16, 2, 'XRZ2', 'T-211')];
     const { dialog, select, busy } = await open('rooms-g.json', lessons, []);
     const value = (from: HTMLElement, name: string) => from.querySelector<HTMLSelectElement>(`select[name="${name}"]`)!.value;
@@ -223,10 +227,9 @@ describe('Volné učebny dialog', () => {
     expect(dialog.querySelector('.rooms-head')!.textContent).toContain('Čtvrtek 16:00–18:00');
     [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Zavřít')!.click();
 
-    // In the last hour the length is cut to fit the timetable.
     vi.setSystemTime(new Date(2026, 11, 2, 19, 5));
     const later = await open('rooms-g.json', lessons, []);
-    expect(['day', 'start', 'duration'].map((name) => value(later.dialog, name))).toEqual(['2', '19', '1']);
+    expect(['day', 'start', 'duration'].map((name) => value(later.dialog, name))).toEqual(['2', '18', '2']);
   });
 
   it('does not offer a room that only its own timetable shows as used', async () => {

@@ -1,7 +1,7 @@
 /**
  * UI of "Volné učebny": a teacher picks the weekday, start and length, and
  * sees which rooms are free for the whole time. It opens with the current
- * weekday and hour. Nothing in the timetable changes.
+ * weekday and two-hour block. Nothing in the timetable changes.
  */
 import { DAYS } from './config';
 import { closeOnBackdropClick } from './dialog';
@@ -67,7 +67,7 @@ export function openRoomFinder(lessons: readonly Lesson[]): Promise<void> {
       duration.replaceChildren();
       for (let d = 1; d <= max; d++) duration.append(h('option', { value: d, selected: d === Math.min(selected, max) }, `${d} h`));
     };
-    fillDurations(2);
+    fillDurations(current.duration);
 
     const slot = () => ({ day: Number(day.value), start: Number(start.value), duration: Number(duration.value) });
 
