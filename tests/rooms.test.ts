@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/app';
+import type { RoomTimetable } from '../src/import/official-data';
 import { normalizeLesson, type Lesson, type LessonDraft } from '../src/model';
 import type { CatalogTimetable } from '../src/replacements';
 import { FINDER_ROOMS, capacityLabel, findFreeRooms, groupByBuilding, ownClashes, roomDescription, roomKey, type KnownRoom } from '../src/rooms';
@@ -21,27 +22,44 @@ describe('findFreeRooms', () => {
 
   it('treats a room as busy when any lesson overlaps any part of the requested time', () => {
     // Monday 11–13 overlaps MAN1 (10–12) by its first hour; FY1cv starts right when it ends.
-    const result = findFreeRooms({ day: 0, start: 11, duration: 2 }, catalog, ROOMS);
+    const result = findFreeRooms({ day: 0, start: 11, duration: 2 }, catalog, [], ROOMS);
     expect(codes(result.free)).toEqual(['T-209', 'B-103', 'B-115']);
     expect(result.busy.map((b) => [b.room.code, b.uses.map((u) => [u.subject, u.start, u.sources])])).toEqual([
       ['T-201', [['MAN1', 10, ['JCF1', 'JCF2']]]],
     ]);
     // A lesson that only touches the requested time does not block it.
-    expect(codes(findFreeRooms({ day: 0, start: 12, duration: 1 }, catalog, ROOMS).free)).toEqual(codes(ROOMS));
+    expect(codes(findFreeRooms({ day: 0, start: 12, duration: 1 }, catalog, [], ROOMS).free)).toEqual(codes(ROOMS));
     // Another weekday is independent.
-    expect(codes(findFreeRooms({ day: 1, start: 8, duration: 4 }, catalog, ROOMS).free)).toEqual(['T-201', 'B-103', 'B-115']);
+    expect(codes(findFreeRooms({ day: 1, start: 8, duration: 4 }, catalog, [], ROOMS).free)).toEqual(['T-201', 'B-103', 'B-115']);
   });
 
   it('matches room codes regardless of case, spaces and dashes, and reads lessons held in two rooms', () => {
     expect(roomKey(' t 209 ')).toBe(roomKey('T-209'));
     const shared: CatalogTimetable[] = [{ id: 'x', short: 'X', label: 'X', lessons: [draft(2, 9, 2, 'PRA', 'T 209, B-115')] }];
-    const result = findFreeRooms({ day: 2, start: 9, duration: 1 }, shared, ROOMS);
+    const result = findFreeRooms({ day: 2, start: 9, duration: 1 }, shared, [], ROOMS);
     expect(codes(result.busy.map((b) => b.room))).toEqual(['T-209', 'B-115']);
+  });
+
+  it('counts everything on a room timetable, even when no program has it or it prints another room', () => {
+    // T-209 is free on Tuesday 12–14 according to the program timetables alone.
+    const slot = { day: 1, start: 12, duration: 2 };
+    expect(codes(findFreeRooms(slot, catalog, [], ROOMS).free)).toContain('T-209');
+    const timetables = [{ code: 'T-209', lessons: [draft(1, 12, 2, 'YKM1ex', 'T-209', 'Skoupý'), draft(4, 14, 6, 'Rez.Ddny', 'různé')] }];
+    const result = findFreeRooms(slot, catalog, timetables, ROOMS);
+    expect(codes(result.free)).toEqual(['T-201', 'B-103', 'B-115']);
+    expect(result.busy.map((b) => [b.room.code, b.uses.map((u) => [u.subject, u.sources])])).toEqual([['T-209', [['YKM1ex', []]]]]);
+    expect(codes(findFreeRooms({ day: 4, start: 15, duration: 1 }, catalog, timetables, ROOMS).busy.map((b) => b.room))).toEqual(['T-209']);
+  });
+
+  it('lists a lesson on both the room and program timetables once, with its programs', () => {
+    const timetables = [{ code: 'T-201', lessons: [draft(0, 10, 2, 'MAN1', 'T-201', 'Kus')] }];
+    const { busy } = findFreeRooms({ day: 0, start: 10, duration: 1 }, catalog, timetables, ROOMS);
+    expect(busy.map((b) => b.uses.map((u) => [u.subject, u.sources]))).toEqual([[['MAN1', ['JCF1', 'JCF2']]]]);
   });
 
   it('reports every room busy when nothing is free', () => {
     const full: CatalogTimetable[] = [{ id: 'x', short: 'X', label: 'X', lessons: ROOMS.map((r) => draft(3, 8, 4, 'X', r.code)) }];
-    const result = findFreeRooms({ day: 3, start: 9, duration: 1 }, full, ROOMS);
+    const result = findFreeRooms({ day: 3, start: 9, duration: 1 }, full, [], ROOMS);
     expect(result.free).toEqual([]);
     expect(result.busy).toHaveLength(ROOMS.length);
   });
@@ -86,27 +104,33 @@ describe('room helpers', () => {
   });
 });
 
+/** Room timetables need at least one lesson; this one is in a room the finder does not offer. */
+const OTHER_ROOM: RoomTimetable[] = [{ code: 'X-1', lessons: [draft(0, 8, 1, 'X')] }];
+
 describe('Volné učebny dialog', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  function stubCatalog(file: string, lessons: LessonDraft[]) {
+  /** `rooms` null: the room timetables cannot be downloaded. */
+  function stubCatalog(file: string, lessons: LessonDraft[], rooms: RoomTimetable[] | null) {
     vi.stubGlobal('fetch', vi.fn(async (url: URL | string) => {
       const path = String(url);
       if (path.endsWith('manifest.json')) {
         return Response.json({
           version: 2,
           generatedAt: '2026-11-24T05:17:00Z',
+          rooms: `rooms-${file}`,
           years: [{ id: 'bs1', label: '1. ročník Bc.', programs: [{ code: 'JCF', name: 'Jaderná a částicová fyzika', kruhs: [{ kruh: null, id: 'Bc1JCF', file }] }] }],
         });
       }
+      if (path.endsWith(`/rooms-${file}`)) return rooms ? Response.json({ version: 1, rooms }) : new Response('nope', { status: 500 });
       return Response.json({ version: 1, id: 'Bc1JCF', specId: 'JCF', lessons });
     }));
   }
 
-  async function open(file: string, catalogLessons: LessonDraft[], own: Lesson[], remembered?: string) {
+  async function open(file: string, catalogLessons: LessonDraft[], own: Lesson[], remembered?: string, rooms: RoomTimetable[] | null = OTHER_ROOM) {
     HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
     HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new Event('close')); };
-    stubCatalog(file, catalogLessons);
+    stubCatalog(file, catalogLessons, rooms);
     localStorage.clear();
     saveState({ schedules: [{ id: 's1', name: '', specId: 'JCF1', lessons: own, updatedAt: 0 }], activeId: 's1' });
     if (remembered !== undefined) localStorage.setItem('jaderka-rozvrh:rooms-building', remembered);
@@ -115,7 +139,7 @@ describe('Volné učebny dialog', () => {
     document.body.append(root);
     new App(root);
     root.querySelector<HTMLButtonElement>('.btn-rooms')!.click();
-    await vi.waitFor(() => expect(document.querySelector('.rooms-dialog .rooms-head')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('.rooms-dialog :is(.rooms-head, .finder-error)')).not.toBeNull());
     const dialog = document.querySelector<HTMLDialogElement>('.rooms-dialog')!;
     const select = (name: string, value: string | number) => {
       const el = dialog.querySelector<HTMLSelectElement>(`select[name="${name}"]`)!;
@@ -159,6 +183,28 @@ describe('Volné učebny dialog', () => {
     [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Zavřít')!.click();
     expect(document.querySelector('.rooms-dialog')).toBeNull();
     expect(loadState().schedules[0]!.lessons).toEqual(own);
+  });
+
+  it('does not offer a room that only its own timetable shows as used', async () => {
+    const { dialog, select, free, busy } = await open('rooms-e.json', [draft(1, 10, 2, 'NA', 'T-211')], [], undefined, [
+      { code: 'T-211', lessons: [draft(1, 10, 2, 'NA', 'T-211'), draft(1, 12, 2, 'YKM1ex', 'T-211', 'Skoupý')] },
+    ]);
+    select('day', 1);
+    select('start', 12);
+    select('duration', 2);
+    expect(free()).not.toContain('T-211');
+    expect(busy()).toEqual(['T-211']);
+    expect(dialog.querySelector('.rooms-busy-list li')!.textContent).toBe('T-211 YKM1ex 12:00–14:00');
+  });
+
+  it('shows an error instead of free rooms when the room timetables cannot be loaded', async () => {
+    const { dialog, free } = await open('rooms-f.json', [draft(0, 10, 2, 'MAN1', 'T-201')], [], undefined, null);
+    expect(dialog.querySelector('.finder-error')!.textContent).toMatch(/Rozvrhy učeben se nepodařilo načíst/);
+    expect(free()).toEqual([]);
+    // Trying again works once they are available.
+    stubCatalog('rooms-f.json', [draft(0, 10, 2, 'MAN1', 'T-201')], OTHER_ROOM);
+    [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Zkusit znovu')!.click();
+    await vi.waitFor(() => expect(free()).toContain('T-211'));
   });
 
   it('narrows the rooms to one building and remembers it for next time', async () => {

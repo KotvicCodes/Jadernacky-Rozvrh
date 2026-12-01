@@ -43,6 +43,7 @@ export declare function parseNav(html: string): NavPage[];
 export declare function isDegreeYear(title: string): boolean;
 export declare function shortYearLabel(title: string): string;
 export declare function parsePage(html: string): PageEntry[];
+export declare function parseRoomPage(html: string): { code: string; pdf: string | null; png: string | null }[];
 export declare function splitId(id: string): { prefix: string; code: string; digits: string } | null;
 export declare function programName(title: string): string;
 export declare function buildYears(

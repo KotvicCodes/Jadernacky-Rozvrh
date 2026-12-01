@@ -35,6 +35,8 @@ export interface FjfiYear {
 export interface FjfiManifest {
   generatedAt: Date;
   source: string;
+  /** JSON with the room timetables for Volné učebny; null when the copy has none. */
+  rooms: string | null;
   years: FjfiYear[];
 }
 
@@ -104,7 +106,8 @@ export function parseManifest(json: unknown): FjfiManifest {
     });
     return { id: y.id, label: y.label, programs };
   });
-  return { generatedAt, source: typeof json.source === 'string' ? json.source : 'https://rozvrh.fjfi.cvut.cz/', years };
+  const rooms = json.rooms === undefined ? null : typeof json.rooms === 'string' && SAFE_FILE.test(json.rooms) ? json.rooms : fail('učebny');
+  return { generatedAt, rooms, source: typeof json.source === 'string' ? json.source : 'https://rozvrh.fjfi.cvut.cz/', years };
 }
 
 /** Kruh choice for a program: hidden when it has a single timetable that year. */

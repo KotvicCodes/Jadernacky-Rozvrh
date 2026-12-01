@@ -27,6 +27,7 @@ async function main() {
   for (const dir of [CACHE, OUT, RECOGNIZED, MODEL]) mkdirSync(dir, { recursive: true });
   const source = JSON.parse(readFileSync(join(SOURCE, 'manifest.json'), 'utf8'));
   if (source.version !== 1 || !Array.isArray(source.years) || !source.years.length) throw new Error('Missing source manifest; run npm run sync-fjfi first.');
+  if (!Array.isArray(source.rooms) || !source.rooms.length) throw new Error('No room timetables in the source manifest; run npm run sync-fjfi first.');
   const built = await build({
     configFile: false, logLevel: 'error',
     build: { ssr: join(ROOT, 'scripts', 'fjfi-runtime.ts'), write: false, minify: true },
@@ -37,9 +38,21 @@ async function main() {
   writeFileSync(runtimeFile, code);
   const runtime = await import(pathToFileURL(runtimeFile).href);
   const implementation = sha([runtimeHash, sha(readFileSync(join(ROOT, 'package-lock.json'))), String(WIDTH), process.platform, process.arch].join('\0'));
-  const published = { version: 2, generatedAt: source.generatedAt, source: source.source, years: [] };
+  const published = { version: 2, generatedAt: source.generatedAt, source: source.source, rooms: '', years: [] };
   const jobs = [];
   const ids = new Set();
+  /** Reads a source file and its recognition result, when the cached one is still valid. */
+  const createJob = (id, sourceFile, specId, parse) => {
+    const bytes = readFileSync(join(SOURCE, sourceFile));
+    const fingerprint = sha([implementation, sha(bytes), specId].join('\0'));
+    const cacheFile = join(RECOGNIZED, `${id}.json`);
+    let data;
+    try {
+      const cached = JSON.parse(readFileSync(cacheFile, 'utf8'));
+      if (cached.fingerprint === fingerprint) data = parse(cached.data);
+    } catch { /* A missing or corrupt cache is recomputed. */ }
+    return { id, sourceFile, bytes, specId, parse, fingerprint, cacheFile, data };
+  };
   for (const year of source.years) {
     const nextYear = { id: year.id, label: year.label, programs: [] };
     for (const program of year.programs) {
@@ -51,26 +64,31 @@ async function main() {
         const specId = program.code + (program.kruhs.length > 1 ? kruh.kruh : '');
         const entry = { kruh: kruh.kruh, id: kruh.id, file: '' };
         nextProgram.kruhs.push(entry);
-        const bytes = readFileSync(join(SOURCE, kruh.file));
-        const fingerprint = sha([implementation, sha(bytes), specId].join('\0'));
-        const cacheFile = join(RECOGNIZED, `${kruh.id}.json`);
-        let data;
-        try {
-          const cached = JSON.parse(readFileSync(cacheFile, 'utf8'));
-          if (cached.fingerprint === fingerprint) {
-            data = runtime.parseOfficialTimetable(cached.data, kruh.id);
-            if (data.specId !== specId) data = undefined;
-          }
-        } catch { /* A missing or corrupt cache is recomputed. */ }
-        jobs.push({ id: kruh.id, sourceFile: kruh.file, bytes, specId, fingerprint, cacheFile, entry, data });
+        const job = createJob(kruh.id, kruh.file, specId, (value) => {
+          const data = runtime.parseOfficialTimetable(value, kruh.id);
+          if (data.specId !== specId) throw new Error(`Unexpected specId for ${kruh.id}`);
+          return data;
+        });
+        jobs.push({ ...job, entry });
       }
       nextYear.programs.push(nextProgram);
     }
     published.years.push(nextYear);
   }
   if (!jobs.length) throw new Error('No source timetables');
-  const pending = jobs.filter((job) => !job.data);
-  console.log(`${jobs.length} timetables: ${jobs.length - pending.length} cached, ${pending.length} need OCR`);
+  const roomJobs = source.rooms.map(({ code, file }) => {
+    const id = `room-${code}`;
+    if (!/^[A-Za-z0-9-]+$/.test(code) || !/^[A-Za-z0-9_-]+\.(pdf|png)$/.test(file) || ids.has(id)) throw new Error('Invalid or duplicate room timetable');
+    ids.add(id);
+    return { ...createJob(id, file, code, (value) => {
+      const data = runtime.parseRoomTimetable(value);
+      if (data.code !== code) throw new Error(`Unexpected room for ${id}`);
+      return data;
+    }), code };
+  });
+  const allJobs = [...jobs, ...roomJobs];
+  const pending = allJobs.filter((job) => !job.data);
+  console.log(`${jobs.length} timetables and ${roomJobs.length} room timetables: ${allJobs.length - pending.length} cached, ${pending.length} need OCR`);
   const requested = Number(process.env.FJFI_OCR_WORKERS ?? Math.min(2, availableParallelism()));
   if (!Number.isInteger(requested) || requested < 1 || requested > 4) throw new Error('FJFI_OCR_WORKERS must be between 1 and 4');
   const engines = [];
@@ -111,11 +129,10 @@ async function main() {
             const recognized = await runtime.recognizeOfficial(image, {
               read: (crop, kind) => engine.read(PNG.sync.write({ width: crop.width, height: crop.height, data: Buffer.from(crop.data) }), kind),
             });
-            if (!recognized) throw new Error('Timetable geometry or lessons could not be recognized');
-            job.data = runtime.parseOfficialTimetable({
-              version: 1, id: job.id, specId: job.specId,
-              lessons: recognized.lessons.map(({ id: _id, ...lesson }) => lesson),
-            }, job.id);
+            // Unlike a program, a room may have an empty timetable, but its grid must still be found.
+            if (!recognized && !(job.code && runtime.detectGeometry(image))) throw new Error('Timetable geometry or lessons could not be recognized');
+            const lessons = (recognized?.lessons ?? []).map(({ id: _id, ...lesson }) => lesson);
+            job.data = job.parse(job.code ? { code: job.code, lessons } : { version: 1, id: job.id, specId: job.specId, lessons });
             atomicJson(job.cacheFile, { fingerprint: job.fingerprint, data: job.data });
             console.log(`[${++completed}/${pending.length}] ${job.id}: ${job.data.lessons.length} lessons`);
           } catch (error) {
@@ -130,7 +147,7 @@ async function main() {
   }
   // Lectures shared by several programs are printed the same in each timetable;
   // a copy OCR misread takes the code the other copies agree on.
-  const missing = jobs.find((job) => !job.data);
+  const missing = allJobs.find((job) => !job.data);
   if (missing) throw new Error(`Missing recognition result for ${missing.id}`);
   const reconciled = runtime.reconcileSharedLessons(jobs.map((job) => ({ id: job.id, lessons: job.data.lessons })));
   reconciled.timetables.forEach((timetable, index) => {
@@ -159,13 +176,20 @@ async function main() {
     lessons += job.data.lessons.length;
     unnamed += job.data.lessons.filter((lesson) => !lesson.subject.trim()).length;
   }
+  // All rooms are one file: the room finder needs every one of them.
+  const rooms = { version: 1, rooms: roomJobs.map((job) => job.data) };
+  runtime.parseRoomTimetables(rooms);
+  published.rooms = `rooms-${sha(JSON.stringify(rooms)).slice(0, 16)}.json`;
+  keep.add(published.rooms);
+  atomicJson(join(OUT, published.rooms), rooms);
+  const roomLessons = rooms.rooms.reduce((n, room) => n + room.lessons.length, 0);
   // Publish the manifest only once every timetable is complete and valid.
   atomicJson(join(OUT, 'manifest.json'), published);
   for (const file of readdirSync(OUT)) if (!keep.has(file) && /\.(json|pdf|png|tmp)$/.test(file)) rmSync(join(OUT, file));
-  console.log(`Published ${jobs.length} timetables, ${lessons} lessons, ${bytes} bytes of JSON; ${unnamed} unnamed lessons to review; ${reconciled.corrections.length} codes taken from shared lessons.`);
+  console.log(`Published ${jobs.length} timetables, ${lessons} lessons, ${bytes} bytes of JSON; ${unnamed} unnamed lessons to review; ${reconciled.corrections.length} codes taken from shared lessons. ${roomJobs.length} rooms with ${roomLessons} lessons.`);
   if (process.env.GITHUB_STEP_SUMMARY) {
     const { appendFileSync } = await import('node:fs');
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Timetable preprocessing: ${jobs.length} files, ${lessons} lessons, ${bytes} bytes of JSON, ${jobs.length - pending.length} reused results, ${unnamed} unnamed lessons, ${reconciled.corrections.length} codes taken from shared lessons.\n`);
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Timetable preprocessing: ${jobs.length} files, ${lessons} lessons, ${bytes} bytes of JSON, ${jobs.length - pending.length} reused results, ${unnamed} unnamed lessons, ${reconciled.corrections.length} codes taken from shared lessons, ${roomJobs.length} rooms with ${roomLessons} lessons.\n`);
   }
 }
 

@@ -8,7 +8,7 @@ import { closeOnBackdropClick } from './dialog';
 import { h } from './dom';
 import { slotLabel } from './finder';
 import { formatHour, maxDuration, startHours, type Lesson } from './model';
-import type { CatalogTimetable } from './replacements';
+import type { RoomCatalog } from './import/catalog';
 import { FINDER_ROOMS, capacityLabel, findFreeRooms, groupByBuilding, ownClashes, roomDescription, type KnownRoom } from './rooms';
 import './finder.css';
 import './room-finder.css';
@@ -43,7 +43,7 @@ function countLabel(n: number, one: string, few: string, many: string): string {
 export function openRoomFinder(lessons: readonly Lesson[]): Promise<void> {
   return new Promise((resolve) => {
     const abort = new AbortController();
-    let catalog: { timetables: CatalogTimetable[]; failed: number } | null = null;
+    let catalog: RoomCatalog | null = null;
     let loadError = '';
     let progress = '';
     /** Whether the teacher unfolded the busy rooms; kept while the time changes. */
@@ -103,7 +103,7 @@ export function openRoomFinder(lessons: readonly Lesson[]): Promise<void> {
       }
 
       const rooms = building.value ? FINDER_ROOMS.filter((room) => room.building === building.value) : FINDER_ROOMS;
-      const { free, busy } = findFreeRooms(s, catalog.timetables, rooms);
+      const { free, busy } = findFreeRooms(s, catalog.timetables, catalog.rooms, rooms);
       const heading = h(
         'h3',
         { class: 'rooms-head' },
@@ -160,8 +160,8 @@ export function openRoomFinder(lessons: readonly Lesson[]): Promise<void> {
       progress = '';
       render();
       try {
-        const { loadCatalog } = await import('./import/catalog');
-        catalog = await loadCatalog((done, total) => {
+        const { loadRoomCatalog } = await import('./import/catalog');
+        catalog = await loadRoomCatalog((done, total) => {
           progress = `Načítám rozvrhy… ${done}/${total}`;
           if (!catalog) render();
         }, abort.signal);

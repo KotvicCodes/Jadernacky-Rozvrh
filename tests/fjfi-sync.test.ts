@@ -8,6 +8,7 @@ import {
   isDegreeYear,
   parseNav,
   parsePage,
+  parseRoomPage,
   programDrift,
   programName,
   shortYearLabel,
@@ -68,6 +69,23 @@ describe('website parsing', () => {
       png: 'https://rozvrh.fjfi.cvut.cz/uploads/rozvrh/parts/Bc1JCF1.png',
     });
     expect(parsePage('<main><p>Nic tu není</p></main>')).toEqual([]);
+  });
+
+  it('reads the room timetables with their files', () => {
+    expect(parseRoomPage(`<details><summary>Menu</summary></details><main><h2>Trojanova</h2>
+      <details class="mb-3" id="T-211"><summary> T-211 </summary>
+        <a href="/uploads/rozvrh/pdf/classrooms/T-211.pdf">PDF</a> <a href="/info">informace</a>
+        <img src="/uploads/rozvrh/classrooms/T-211.png" alt="T-211"></details>
+      <details id="T-212"><img src="/uploads/rozvrh/classrooms/T-212.png"></details>
+      <details id="note"><p>Bez rozvrhu</p></details></main>`)).toEqual([
+      {
+        code: 'T-211',
+        pdf: 'https://rozvrh.fjfi.cvut.cz/uploads/rozvrh/pdf/classrooms/T-211.pdf',
+        png: 'https://rozvrh.fjfi.cvut.cz/uploads/rozvrh/classrooms/T-211.png',
+      },
+      { code: 'T-212', pdf: null, png: 'https://rozvrh.fjfi.cvut.cz/uploads/rozvrh/classrooms/T-212.png' },
+    ]);
+    expect(() => parseRoomPage('<main><p>Nic tu není</p></main>')).toThrow(/redesign/);
   });
 
   it('strips kruh and year from program names', () => {
@@ -190,6 +208,12 @@ describe('manifest', () => {
     const m = parseManifest(JSON.parse(JSON.stringify(sampleManifest())));
     expect(m.generatedAt.toISOString()).toBe('2026-11-21T04:17:00.000Z');
     expect(m.years[0]!.programs.find((p) => p.code === 'JCF')!.kruhs).toHaveLength(3);
+  });
+
+  it('reads the room timetables file, which older copies do not have', () => {
+    expect(parseManifest(sampleManifest()).rooms).toBeNull();
+    expect(parseManifest({ ...sampleManifest(), rooms: 'rooms-0a1b.json' }).rooms).toBe('rooms-0a1b.json');
+    expect(() => parseManifest({ ...sampleManifest(), rooms: '../evil.json' })).toThrow(/učebny/);
   });
 
   it('rejects broken manifests', () => {
