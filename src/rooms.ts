@@ -1,8 +1,8 @@
 /**
  * "Volné učebny": which FJFI rooms have no regular lesson at a given weekly
  * time, judged from the official room timetables and every program timetable.
- * Program timetables alone are not enough: they lack some exchange and
- * language courses and reservations. One-off bookings (exams, events) are not
+ * Program timetables alone are not enough: the room timetables also have
+ * courses missing from them. One-off bookings (exams, events) are not
  * published, so "free" means only "nothing on the official timetables".
  */
 import { KNOWN_ROOM_DETAILS, type KnownRoom } from './import/known-names';

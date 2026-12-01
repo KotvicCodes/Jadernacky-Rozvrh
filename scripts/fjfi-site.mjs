@@ -98,8 +98,8 @@ export function parsePage(html) {
 
 /**
  * Room timetables of /rozvrh/ucebny: each `<details id="T-211">` section
- * holds the links of that room's timetable. They also list lessons that no
- * program timetable has (exchange and language courses, reservations).
+ * holds the links of that room's timetable. They also list courses missing
+ * from the program timetables.
  */
 export function parseRoomPage(html) {
   const mainStart = html.search(/<main\b/i);
