@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/app';
 import type { RoomTimetable } from '../src/import/official-data';
 import { normalizeLesson, type Lesson, type LessonDraft } from '../src/model';
 import type { CatalogTimetable } from '../src/replacements';
-import { FINDER_ROOMS, capacityLabel, findFreeRooms, groupByBuilding, ownClashes, roomDescription, roomKey, type KnownRoom } from '../src/rooms';
+import { FINDER_ROOMS, capacityLabel, currentSlot, findFreeRooms, groupByBuilding, ownClashes, roomDescription, roomKey, type KnownRoom } from '../src/rooms';
 import { loadState, saveState } from '../src/storage';
 
 const draft = (day: number, start: number, duration: number, subject: string, room = '', lecturer = ''): LessonDraft =>
@@ -107,8 +107,38 @@ describe('room helpers', () => {
 /** Room timetables need at least one lesson; this one is in a room the finder does not offer. */
 const OTHER_ROOM: RoomTimetable[] = [{ code: 'X-1', lessons: [draft(0, 8, 1, 'X')] }];
 
+describe('currentSlot', () => {
+  // Local time, as on the device; 7 December 2026 is a Monday.
+  const at = (date: number, hour: number, minute = 0) => currentSlot(new Date(2026, 11, date, hour, minute));
+
+  it('is the two-hour block in progress on a weekday', () => {
+    expect(at(7, 8)).toEqual({ day: 0, start: 8, duration: 2 });
+    expect(at(7, 9, 30)).toEqual({ day: 0, start: 8, duration: 2 });
+    expect(at(7, 9, 59)).toEqual({ day: 0, start: 8, duration: 2 });
+    expect(at(7, 10)).toEqual({ day: 0, start: 10, duration: 2 });
+    expect(at(8, 17, 24)).toEqual({ day: 1, start: 16, duration: 2 });
+    // The last block ends with the timetable.
+    expect(at(11, 19, 59)).toEqual({ day: 4, start: 18, duration: 2 });
+  });
+
+  it('is the next block before the first one, in the evening and at weekends', () => {
+    expect(at(8, 0)).toEqual({ day: 1, start: 8, duration: 2 });
+    expect(at(8, 7, 59)).toEqual({ day: 1, start: 8, duration: 2 });
+    expect(at(8, 20)).toEqual({ day: 2, start: 8, duration: 2 });
+    // Friday evening, Saturday and Sunday lead to Monday.
+    expect(at(11, 20)).toEqual({ day: 0, start: 8, duration: 2 });
+    expect(at(12, 12)).toEqual({ day: 0, start: 8, duration: 2 });
+    expect(at(13, 23, 59)).toEqual({ day: 0, start: 8, duration: 2 });
+  });
+});
+
 describe('Volné učebny dialog', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  // Only the date is mocked: Tuesday 1 December 2026, 17:24.
+  beforeEach(() => { vi.setSystemTime(new Date(2026, 11, 1, 17, 24)); });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   /** `rooms` null: the room timetables cannot be downloaded. */
   function stubCatalog(file: string, lessons: LessonDraft[], rooms: RoomTimetable[] | null) {
@@ -183,6 +213,23 @@ describe('Volné učebny dialog', () => {
     [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Zavřít')!.click();
     expect(document.querySelector('.rooms-dialog')).toBeNull();
     expect(loadState().schedules[0]!.lessons).toEqual(own);
+  });
+
+  it('opens with the current weekday and two-hour block, read again each time', async () => {
+    const lessons = [draft(1, 16, 2, 'XRZ2', 'T-211')];
+    const { dialog, select, busy } = await open('rooms-g.json', lessons, []);
+    const value = (from: HTMLElement, name: string) => from.querySelector<HTMLSelectElement>(`select[name="${name}"]`)!.value;
+    expect(['day', 'start', 'duration'].map((name) => value(dialog, name))).toEqual(['1', '16', '2']);
+    expect(dialog.querySelector('.rooms-head')!.textContent).toContain('Úterý 16:00–18:00');
+    expect(busy()).toEqual(['T-211']);
+    // The prefilled time can still be changed.
+    select('day', 3);
+    expect(dialog.querySelector('.rooms-head')!.textContent).toContain('Čtvrtek 16:00–18:00');
+    [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Zavřít')!.click();
+
+    vi.setSystemTime(new Date(2026, 11, 2, 19, 5));
+    const later = await open('rooms-g.json', lessons, []);
+    expect(['day', 'start', 'duration'].map((name) => value(later.dialog, name))).toEqual(['2', '18', '2']);
   });
 
   it('does not offer a room that only its own timetable shows as used', async () => {

@@ -5,6 +5,7 @@
  * courses missing from them. One-off bookings (exams, events) are not
  * published, so "free" means only "nothing on the official timetables".
  */
+import { DAYS, FIRST_HOUR, LAST_HOUR } from './config';
 import { KNOWN_ROOM_DETAILS, type KnownRoom } from './import/known-names';
 import type { RoomTimetable } from './import/official-data';
 import type { Lesson, LessonDraft } from './model';
@@ -99,6 +100,24 @@ export function findFreeRooms(
       return list ? [{ room, uses: [...list.values()].sort((a, b) => a.start - b.start || a.subject.localeCompare(b.subject, 'cs')) }] : [];
     }),
   };
+}
+
+/** Hours in a usual teaching block: 8:00–10:00, 10:00–12:00 and so on. */
+const BLOCK_HOURS = 2;
+
+/**
+ * Time the dialog opens with: the two-hour block in progress, by the device's
+ * clock (9:30 gives 8:00–10:00). Outside teaching hours it is the next block,
+ * so evenings and weekends lead to 8:00 on the next weekday.
+ */
+export function currentSlot(now: Date): Slot {
+  const duration = BLOCK_HOURS;
+  const day = (now.getDay() + 6) % 7; // Monday = 0
+  const hour = now.getHours();
+  if (day >= DAYS.length) return { day: 0, start: FIRST_HOUR, duration };
+  if (hour >= LAST_HOUR) return { day: (day + 1) % DAYS.length, start: FIRST_HOUR, duration };
+  const block = Math.max(0, Math.floor((hour - FIRST_HOUR) / BLOCK_HOURS));
+  return { day, start: FIRST_HOUR + block * BLOCK_HOURS, duration };
 }
 
 /** The user's own lessons at that time. */

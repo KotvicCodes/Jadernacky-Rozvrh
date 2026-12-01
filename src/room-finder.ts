@@ -1,7 +1,7 @@
 /**
  * UI of "Volné učebny": a teacher picks the weekday, start and length, and
- * sees which rooms are free for the whole time. Nothing in the timetable
- * changes.
+ * sees which rooms are free for the whole time. It opens with the current
+ * weekday and two-hour block. Nothing in the timetable changes.
  */
 import { DAYS } from './config';
 import { closeOnBackdropClick } from './dialog';
@@ -9,7 +9,7 @@ import { h } from './dom';
 import { slotLabel } from './finder';
 import { formatHour, maxDuration, startHours, type Lesson } from './model';
 import type { RoomCatalog } from './import/catalog';
-import { FINDER_ROOMS, capacityLabel, findFreeRooms, groupByBuilding, ownClashes, roomDescription, type KnownRoom } from './rooms';
+import { FINDER_ROOMS, capacityLabel, currentSlot, findFreeRooms, groupByBuilding, ownClashes, roomDescription, type KnownRoom } from './rooms';
 import './finder.css';
 import './room-finder.css';
 
@@ -58,15 +58,16 @@ export function openRoomFinder(lessons: readonly Lesson[]): Promise<void> {
       h('option', { value: ALL_BUILDINGS, selected: initialBuilding === ALL_BUILDINGS }, 'Všechny budovy'),
       ...buildings.map((b) => h('option', { value: b, selected: b === initialBuilding }, b)),
     );
-    const day = h('select', { name: 'day' }, ...DAYS.map((d, i) => h('option', { value: i, selected: i === 0 }, d)));
-    const start = h('select', { name: 'start' }, ...startHours().map((hour) => h('option', { value: hour, selected: hour === 10 }, formatHour(hour))));
+    const current = currentSlot(new Date());
+    const day = h('select', { name: 'day' }, ...DAYS.map((d, i) => h('option', { value: i, selected: i === current.day }, d)));
+    const start = h('select', { name: 'start' }, ...startHours().map((hour) => h('option', { value: hour, selected: hour === current.start }, formatHour(hour))));
     const duration = h('select', { name: 'duration' });
     const fillDurations = (selected: number) => {
       const max = maxDuration(Number(start.value));
       duration.replaceChildren();
       for (let d = 1; d <= max; d++) duration.append(h('option', { value: d, selected: d === Math.min(selected, max) }, `${d} h`));
     };
-    fillDurations(2);
+    fillDurations(current.duration);
 
     const slot = () => ({ day: Number(day.value), start: Number(start.value), duration: Number(duration.value) });
 
