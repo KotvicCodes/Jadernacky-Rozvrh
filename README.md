@@ -43,7 +43,7 @@ download it as a PDF.
     If single-line recognition returns no title, OCR retries that crop as a single word. Empty lecturer
     and room fields are not retried. Mixed-case exercise suffix misreads such as `FANA1cY` are normalized.
 - **Nahradit hodinu** (replace a lesson): pick the subject you have to miss (each is listed once; for a subject taught more than once a week you then pick which lesson; only exercises, whose codes end in `cv`, are offered), and the app searches every official timetable of every year for the same course code (rooms and lecturers may differ). The results are drawn over your own timetable in a strip under each day: each block shows its teacher and room. Lessons that fall into your free time are highlighted, and ones that clash with your lessons (or with the skipped one) are greyed out. The list above the timetable shows the free options with the timetables they come from, by abbreviation (`JCF2`, `FI_IPL`); the clashing ones are folded underneath. Clicking an option highlights it in both places. Your timetable is not changed. The official timetables are kept in the browser's cache until a deployment publishes new ones.
-- **Volné učebny** (free rooms), for teachers who need to move a lesson: pick the building (or all of them; the choice is remembered in the browser), weekday, start and length. The app checks every official timetable for the whole requested time and lists the rooms with no lesson then, grouped by building, with their description and capacity. Rooms with an overlapping lesson are folded underneath with what occupies them, and when nothing is free the dialog says so and the time can be changed right there. It also warns when the time clashes with another lesson in your timetable. Only FJFI rooms in Prague are offered (Děčín timetables and other faculties' rooms are not in the data), and one-off bookings such as exams are not published, so check the room in KOS or Outlook before booking it. Your timetable is not changed.
+- **Volné učebny** (free rooms), for teachers who need to move a lesson: pick the building (or all of them; the choice is remembered in the browser), weekday, start and length. The app checks the official [room timetables](https://rozvrh.fjfi.cvut.cz/rozvrh/ucebny) and every program timetable for the whole requested time and lists the rooms with nothing scheduled then. The room timetables also have courses missing from the program timetables; if they cannot be loaded, the dialog shows an error instead of free rooms. A few rooms have no published timetable (KF-122, KLFF-LPR and KLFF-240 in December 2026), so only program timetables are checked for them. Free rooms are grouped by building, with their description and capacity. Rooms with an overlapping lesson are folded underneath with what occupies them, and when nothing is free the dialog says so and the time can be changed right there. It also warns when the time clashes with another lesson in your timetable. Only FJFI rooms in Prague are offered (Děčín and other faculties' rooms are not), and one-off bookings such as exams are not published, so check the room in KOS or Outlook before booking it. Your timetable is not changed.
 - Several schedules (e.g. one per semester) are kept side by side as tabs: click a tab to switch, double-click it (or press F2) to rename it, `+` adds a new one, and its × (or Delete) closes it after a confirmation. Drag from anywhere on a tab to reorder it (it follows the pointer and the other tabs make room; Esc or letting go far from the tab bar puts it back), or press Alt + Left/Right. Tab order and timetables are saved in the browser (`localStorage`).
 - On phones, the complete week fits the screen using the desktop timetable proportions and a narrower weekday column. Pinch to zoom for reading or moving small lessons. Lesson/import dialogs scroll to keep all their fields and buttons reachable.
 
@@ -80,7 +80,8 @@ the 15th, a manual run refreshes the copy immediately.
 Every deployment run automatically:
 
 1. Discovers the **bachelor’s and master’s year pages** from the FJFI navigation and mirrors their timetable
-   PDFs into `.cache/fjfi/source/`, with a source manifest. Děčín, teacher training and language pages are
+   PDFs into `.cache/fjfi/source/`, with a source manifest. The timetables of the rooms offered in
+   Volné učebny are mirrored from the room timetable page too. Děčín, teacher training and language pages are
    skipped. Conditional requests reuse unchanged PDFs. Source documents stay in the build cache and are
    not published with the website.
 2. Refreshes the manual editor’s bachelor **Obor** choices from the same manifest, including new, renamed
@@ -96,8 +97,9 @@ Every deployment run automatically:
    copy's code is not a known course (OCR read `D` for `DIM1`) and the other copies agree on exactly one
    known code, that code is used. These fixes are also bundled into the app and applied to timetables
    saved in the browser when they load, so earlier imports are corrected without importing again.
-   The November 2026 set contains 108 timetables and 1,969 lessons in about 208 KB of lesson JSON, instead
+   The November 2026 set contains 108 timetables and 1,968 lessons in about 208 KB of lesson JSON, instead
    of 70.7 MB of source PDFs. Selecting a timetable downloads only its JSON and creates a fresh editable tab.
+   Room timetables are published as one more file, used only by Volné učebny.
    A first run does the full OCR pass; unchanged deployments reuse all results. The renderer
    (`@napi-rs/canvas`) is a development/build dependency and is not shipped to browsers.
 5. Runs the tests and production build, then publishes the result. The Pages asset path follows the

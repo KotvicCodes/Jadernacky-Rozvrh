@@ -96,6 +96,26 @@ export function parsePage(html) {
   return entries;
 }
 
+/**
+ * Room timetables of /rozvrh/ucebny: each `<details id="T-211">` section
+ * holds the links of that room's timetable. They also list courses missing
+ * from the program timetables.
+ */
+export function parseRoomPage(html) {
+  const mainStart = html.search(/<main\b/i);
+  const body = mainStart >= 0 ? html.slice(mainStart) : html;
+  const rooms = [];
+  for (const [, attributes, section] of body.matchAll(/<details\b([^>]*)>([\s\S]*?)<\/details>/gi)) {
+    const code = /\bid="([^"]+)"/i.exec(attributes)?.[1];
+    const pdf = /\bhref="([^"]*\/uploads\/rozvrh\/pdf\/classrooms\/[^"/]+\.pdf)"/i.exec(section)?.[1];
+    const png = /\bsrc="([^"]*\/uploads\/rozvrh\/classrooms\/[^"/]+\.png)"/i.exec(section)?.[1];
+    if (!code || (!pdf && !png)) continue;
+    rooms.push({ code: decodeText(code), pdf: pdf ? absolute(pdf) : null, png: png ? absolute(png) : null });
+  }
+  if (!rooms.length) throw new Error('No room timetables on the FJFI classroom timetable page (redesign?)');
+  return rooms;
+}
+
 function absolute(href) {
   return new URL(href, SITE).href;
 }

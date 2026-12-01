@@ -183,6 +183,25 @@ export function classifyColor(rgb: Rgb, tolerance = 20): string | null {
 
 const isWhite = ([r, g, b]: Rgb) => r > 238 && g > 238 && b > 238;
 
+/**
+ * True when nothing is drawn between the grid lines. Tells an empty timetable
+ * from one whose lessons were not detected. Any colour counts as drawn, so
+ * lessons in a colour missing from the palette are noticed too.
+ */
+export function isBlankGrid(r: Raster, g: Geometry): boolean {
+  const inset = 4 * g.s;
+  for (let day = 0; day < DAYS.length; day++) {
+    for (let c = 0; c < HOUR_COUNT; c++) {
+      for (let y = Math.round(rowTop(g, day) + inset); y <= rowTop(g, day + 1) - inset; y++) {
+        for (let x = Math.round(hourX(g, c) + inset); x <= hourX(g, c + 1) - inset; x++) {
+          if (!isWhite(pixel(r, x, y))) return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
 export interface DetectedBlock {
   day: number;
   /** Whole hour the block starts at. */
@@ -209,17 +228,27 @@ interface Cell {
 
 type Kind = string | 'white' | 'other';
 
-/** Offsets (template px) inside an hour column where vertical scans are taken. */
-const SCAN_OFFSETS = [3, 10, 17, 25, 33, 40, 47];
+/**
+ * Offsets (template px) inside an hour column where vertical scans are taken:
+ * dense enough to pass between letters where a long title fills the column or
+ * a long lecturer name overlaps the room.
+ */
+const SCAN_OFFSETS = Array.from({ length: 45 }, (_, i) => 3 + i);
+
+const isColor = (k: Kind | undefined) => k !== undefined && k !== 'white' && k !== 'other';
 
 /**
- * Classifies one vertical line of a day row. Of several candidate lines in
- * the hour column, the one with the fewest changes of kind (i.e. crossing the
- * least text) is used, so centred titles and the white insides of letters do
- * not disturb the colour and lane detection.
+ * Splits one hour column of one day row into lesson cells. Of several
+ * candidate vertical lines, those whose colours all belong to complete cells
+ * are preferred, then the one with the fewest changes of kind (i.e. crossing
+ * the least text), so centred titles and the white insides of letters do not
+ * disturb the colour and lane detection.
  */
-function cleanestScan(r: Raster, g: Geometry, yTop: number, yBottom: number, hourIndex: number): Kind[] {
-  let best: Kind[] = [];
+function columnCells(r: Raster, g: Geometry, day: number, hourIndex: number): Cell[] {
+  const yTop = Math.round(rowTop(g, day));
+  const yBottom = Math.round(rowTop(g, day + 1)) - 1;
+  const minStrip = Math.max(4, 5 * g.s);
+  let best: Cell[] = [];
   let bestScore = Infinity;
   for (const offset of SCAN_OFFSETS) {
     const x = hourX(g, hourIndex) + Math.max(3, offset * g.s);
@@ -240,24 +269,23 @@ function cleanestScan(r: Raster, g: Geometry, yTop: number, yBottom: number, hou
       run = kinds[i] === 'white' ? run + 1 : 0;
       longestWhite = Math.max(longestWhite, run);
     }
-    const hasColor = kinds.some((k) => k !== 'white' && k !== 'other');
-    const missingStrip = hasColor && longestWhite < Math.max(4, 5 * g.s) ? 1 : 0;
-    const score = missingStrip * 1e6 + changes * 1000 + other;
+    const missingStrip = kinds.some(isColor) && longestWhite < minStrip ? 1 : 0;
+    // Text across the strip hides the block: its colours are left over. A
+    // border of the next row may be left over too, but it is thinner.
+    const cells = parseCells(kinds, g, yTop);
+    const leftOver = kinds.filter((k, i) => isColor(k) && !cells.some((c) => yTop + i >= c.top && yTop + i <= c.bottom)).length;
+    const incomplete = leftOver >= minStrip ? 1 : 0;
+    const score = (missingStrip + incomplete) * 1e6 + changes * 1000 + other;
     if (score < bestScore) {
-      best = kinds;
+      best = cells;
       bestScore = score;
     }
   }
   return best;
 }
 
-/** Splits one hour column of one day row into lesson cells. */
-function columnCells(r: Raster, g: Geometry, day: number, hourIndex: number): Cell[] {
-  const yTop = Math.round(rowTop(g, day));
-  const yBottom = Math.round(rowTop(g, day + 1)) - 1;
-  const kinds = cleanestScan(r, g, yTop, yBottom, hourIndex);
-  const isColor = (k: string | undefined) => k !== undefined && k !== 'white' && k !== 'other';
-
+/** Reads the lesson cells along one classified vertical line that starts at `yTop`. */
+function parseCells(kinds: readonly Kind[], g: Geometry, yTop: number): Cell[] {
   const cells: Cell[] = [];
   const rowH = T.rowH * g.s;
   const border = Math.max(1, Math.round(T.border * g.s));
@@ -269,7 +297,7 @@ function columnCells(r: Raster, g: Geometry, day: number, hourIndex: number): Ce
     // A cell starts with its coloured top border…
     while (i < kinds.length && !isColor(kinds[i])) i++;
     if (i >= kinds.length) break;
-    const top = i;
+    let top = i;
     const votes = new Map<string, number>();
     // …and its white lecturer/room strip is the first white run that is long
     // enough and directly followed by the coloured bottom border. Shorter
@@ -302,6 +330,15 @@ function columnCells(r: Raster, g: Geometry, day: number, hourIndex: number): Ce
     while (bottom + 1 < kinds.length && bottom + 1 < stripEnd + border && isColor(kinds[bottom + 1])) bottom++;
     i = bottom + 1;
     const color = [...votes.entries()].sort((a, b) => b[1] - a[1])[0]![0];
+    // The white outline of a title that fills the column can pass for a strip
+    // and cut the block in two. Parallel blocks have equally tall strips, so
+    // a clearly taller strip right below belongs to the same block.
+    const above = cells[cells.length - 1];
+    if (above && above.color === color && above.bottom + 1 === yTop + top
+      && stripBottom - stripTop + 1 >= 1.3 * (above.stripBottom - above.stripTop + 1)) {
+      top = above.top - yTop;
+      cells.pop();
+    }
     const height = bottom - top + 1;
     const lanes = Math.min(4, Math.max(1, Math.round(rowH / height)));
     const lane = Math.min(lanes - 1, Math.max(0, Math.round(top / (rowH / lanes))));

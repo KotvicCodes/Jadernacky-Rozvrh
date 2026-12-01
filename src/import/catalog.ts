@@ -1,11 +1,11 @@
 /**
  * Loads every official timetable listed in public/fjfi/manifest.json, for
- * the replacement finder. The JSON files are content-hashed, so a copy kept
+ * the lesson replacement and free-room finders. The JSON files are content-hashed, so a copy kept
  * in the browser's Cache Storage stays valid until the deploy publishes a new
  * name; entries the current manifest no longer lists are removed.
  */
 import type { CatalogTimetable } from '../replacements';
-import { parseOfficialTimetable } from './official-data';
+import { parseOfficialTimetable, parseRoomTimetables, type RoomTimetable } from './official-data';
 import { loadManifest, manifestUrl, timetableLabel, type FjfiManifest } from './web';
 
 export const CATALOG_CACHE = 'jaderka-rozvrh:fjfi-timetables';
@@ -18,8 +18,14 @@ export interface Catalog {
   failed: number;
 }
 
+export interface RoomCatalog extends Catalog {
+  /** The official timetable of each room that has one. */
+  rooms: RoomTimetable[];
+}
+
 /** Loaded timetables of this page visit, by file URL. */
 const memory = new Map<string, CatalogTimetable>();
+const roomMemory = new Map<string, RoomTimetable[]>();
 
 async function openCache(): Promise<Cache | null> {
   try {
@@ -69,7 +75,38 @@ function entries(manifest: FjfiManifest): Entry[] {
  * the list itself is unavailable, or an Error when no timetable loaded.
  */
 export async function loadCatalog(onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<Catalog> {
+  return loadTimetables(await loadManifest(signal), onProgress, signal);
+}
+
+/**
+ * Like loadCatalog, plus the room timetables. Those are required: without
+ * them, rooms used by lessons no program timetable has would look free.
+ */
+export async function loadRoomCatalog(onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<RoomCatalog> {
   const manifest = await loadManifest(signal);
+  const rooms = await loadRooms(manifest, signal);
+  return { ...await loadTimetables(manifest, onProgress, signal), rooms };
+}
+
+async function loadRooms(manifest: FjfiManifest, signal?: AbortSignal): Promise<RoomTimetable[]> {
+  const url = manifest.rooms && new URL(manifest.rooms, manifestUrl()).href;
+  const cache = await openCache();
+  try {
+    if (!url) throw new Error('No room timetables in the manifest');
+    let rooms = roomMemory.get(url);
+    if (!rooms) {
+      rooms = parseRoomTimetables(await readJson(url, cache, signal));
+      roomMemory.set(url, rooms);
+    }
+    return rooms;
+  } catch {
+    if (signal?.aborted) throw signal.reason;
+    if (url) await cache?.delete(url).catch(() => false);
+    throw new Error('Rozvrhy učeben se nepodařilo načíst, takže nejde poznat, které jsou volné. Zkus to prosím znovu.');
+  }
+}
+
+async function loadTimetables(manifest: FjfiManifest, onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<Catalog> {
   const list = entries(manifest);
   const cache = await openCache();
   const timetables: (CatalogTimetable | null)[] = new Array(list.length).fill(null);
@@ -101,7 +138,9 @@ export async function loadCatalog(onProgress?: (done: number, total: number) => 
 
   const loaded = timetables.filter((t): t is CatalogTimetable => t !== null);
   if (!loaded.length) throw new Error('Rozvrhy z webu FJFI se nepodařilo stáhnout. Zkontroluj připojení k internetu a zkus to znovu.');
-  void pruneCache(cache, new Set(list.map((e) => e.url)));
+  const keep = list.map((e) => e.url);
+  if (manifest.rooms) keep.push(new URL(manifest.rooms, manifestUrl()).href);
+  void pruneCache(cache, new Set(keep));
   return { generatedAt: manifest.generatedAt, timetables: loaded, failed: list.length - loaded.length };
 }
 

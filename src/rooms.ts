@@ -1,10 +1,12 @@
 /**
  * "Volné učebny": which FJFI rooms have no regular lesson at a given weekly
- * time, judged from every official timetable in the catalogue. One-off
- * bookings (exams, events) are not published there, so "free" means only
- * "no lesson on the official timetables".
+ * time, judged from the official room timetables and every program timetable.
+ * Program timetables alone are not enough: the room timetables also have
+ * courses missing from them. One-off bookings (exams, events) are not
+ * published, so "free" means only "nothing on the official timetables".
  */
 import { KNOWN_ROOM_DETAILS, type KnownRoom } from './import/known-names';
+import type { RoomTimetable } from './import/official-data';
 import type { Lesson, LessonDraft } from './model';
 import { overlaps, subjectKey, type CatalogTimetable } from './replacements';
 
@@ -24,7 +26,7 @@ export interface RoomUse {
   duration: number;
   subject: string;
   lecturer: string;
-  /** Timetables it comes from, by abbreviation ("JCF1"), in catalogue order. */
+  /** Program timetables it is on, by abbreviation ("JCF1"), in catalogue order; none when only the room's timetable has it. */
   sources: string[];
 }
 
@@ -57,25 +59,37 @@ function roomKeys(field: string): Set<string> {
 }
 
 /**
- * Splits `rooms` into free and busy for `slot`. A room is busy when any
- * catalogue lesson in it overlaps any part of the slot.
+ * Splits `rooms` into free and busy for `slot`. A room is busy when anything
+ * on its own timetable, or any program's lesson held in it, overlaps any part
+ * of the slot. Everything on a room's timetable counts, even when it prints
+ * another room ("různé").
  */
-export function findFreeRooms(slot: Slot, catalog: readonly CatalogTimetable[], rooms: readonly KnownRoom[] = FINDER_ROOMS): RoomSearch {
+export function findFreeRooms(
+  slot: Slot,
+  catalog: readonly CatalogTimetable[],
+  roomTimetables: readonly RoomTimetable[],
+  rooms: readonly KnownRoom[] = FINDER_ROOMS,
+): RoomSearch {
   const byKey = new Map(rooms.map((room) => [roomKey(room.code), room]));
   const uses = new Map<KnownRoom, Map<string, RoomUse>>();
+  const addUse = (key: string, lesson: LessonDraft, source?: string) => {
+    const room = byKey.get(key);
+    if (!room) return;
+    let list = uses.get(room);
+    if (!list) uses.set(room, (list = new Map()));
+    // Not by lecturer: the room's and the programs' copies of a lesson are read separately and may differ.
+    const id = [lesson.start, lesson.duration, subjectKey(lesson.subject)].join('|');
+    let use = list.get(id);
+    if (!use) list.set(id, (use = { start: lesson.start, duration: lesson.duration, subject: lesson.subject, lecturer: lesson.lecturer, sources: [] }));
+    if (source && !use.sources.includes(source)) use.sources.push(source);
+  };
+  for (const { code, lessons } of roomTimetables) {
+    for (const lesson of lessons) if (overlaps(lesson, slot)) addUse(roomKey(code), lesson);
+  }
   for (const timetable of catalog) {
     for (const lesson of timetable.lessons) {
       if (!overlaps(lesson, slot)) continue;
-      for (const key of roomKeys(lesson.room)) {
-        const room = byKey.get(key);
-        if (!room) continue;
-        let list = uses.get(room);
-        if (!list) uses.set(room, (list = new Map()));
-        const id = [lesson.start, lesson.duration, subjectKey(lesson.subject), lesson.lecturer.trim().toLowerCase()].join('|');
-        let use = list.get(id);
-        if (!use) list.set(id, (use = { start: lesson.start, duration: lesson.duration, subject: lesson.subject, lecturer: lesson.lecturer, sources: [] }));
-        if (!use.sources.includes(timetable.short)) use.sources.push(timetable.short);
-      }
+      for (const key of roomKeys(lesson.room)) addUse(key, lesson, timetable.short);
     }
   }
   return {

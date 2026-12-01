@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * Mirrors the official bachelor/master student timetables of rozvrh.fjfi.cvut.cz into
+ * Mirrors the official bachelor/master student timetables and the room
+ * timetables (for "Volné učebny") of rozvrh.fjfi.cvut.cz into
  * .cache/fjfi/source/ for build-time recognition. preprocess-fjfi.mjs publishes
  * validated JSON for the "Importovat z webu FJFI" dialog. Source PDFs are not
  * copied into the deployed website.
  *
- *   npm run fetch-fjfi                    # manifest.json + one PDF per kruh
+ *   npm run fetch-fjfi                    # manifest.json + one PDF per kruh and room
  *   npm run sync-fjfi                     # also refresh bachelor program choices
  *   npm run fetch-fjfi -- --check-programs # only compare src/config.ts PROGRAMS with the site
  *
@@ -22,8 +23,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { get } from './fjfi-fetch.mjs';
-import { updateProgramSource } from './fjfi-metadata.mjs';
-import { MANIFEST_VERSION, SITE, bachelorCodes, buildYears, configProgramCodes, parseNav, parsePage, programDrift, isDegreeYear } from './fjfi-site.mjs';
+import { parseRooms, updateProgramSource } from './fjfi-metadata.mjs';
+import { MANIFEST_VERSION, SITE, bachelorCodes, buildYears, configProgramCodes, parseNav, parsePage, parseRoomPage, programDrift, isDegreeYear } from './fjfi-site.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const OUT = join(ROOT, '.cache', 'fjfi', 'source');
@@ -67,6 +68,32 @@ async function crawl() {
   return { years, count };
 }
 
+/** Timetables of the rooms "Volné učebny" offers: FJFI rooms (with a KOS code) outside Děčín. */
+async function crawlRooms() {
+  const offered = new Set(parseRooms(await text(`${SITE}/seznam-uceben`))
+    .filter((room) => room.kos && !/děčín/i.test(room.building))
+    .map((room) => room.code));
+  const rooms = parseRoomPage(await text(`${SITE}/rozvrh/ucebny`))
+    .filter((room) => offered.has(room.code))
+    .map(({ code, pdf, png }) => {
+      const url = PREFER === 'pdf' ? pdf ?? png : png ?? pdf;
+      const file = `room-${decodeURIComponent(new URL(url).pathname.split('/').pop() ?? '')}`;
+      // Leaving a room out would make it look free, so stop instead.
+      if (!SAFE_FILE.test(file)) throw new FatalError(`Unexpected room timetable file name: ${file}`);
+      return { code, file, url };
+    });
+  if (!rooms.length) throw new FatalError('No timetables found for the offered rooms (redesign?).');
+  const published = new Set(rooms.map((room) => room.code));
+  const missing = [...offered].filter((code) => !published.has(code));
+  console.log(`ucebny       ${String(rooms.length).padStart(3)} timetables  Rooms${missing.length ? ` (none published for ${missing.join(', ')})` : ''}`);
+  return rooms;
+}
+
+/** Every file entry of a manifest: one per kruh and one per room. */
+function manifestFiles({ years, rooms }) {
+  return [...(years ?? []).flatMap((y) => (y.programs ?? []).flatMap((p) => p.kruhs ?? [])), ...(rooms ?? [])];
+}
+
 function checkPrograms(years) {
   const app = configProgramCodes(readFileSync(join(ROOT, 'src', 'config.ts'), 'utf8'));
   const site = bachelorCodes(years);
@@ -87,9 +114,7 @@ function checkPrograms(years) {
 function previousFiles() {
   try {
     const old = JSON.parse(readFileSync(join(OUT, 'manifest.json'), 'utf8'));
-    const map = new Map();
-    for (const y of old.years ?? []) for (const p of y.programs ?? []) for (const k of p.kruhs ?? []) map.set(k.file, k);
-    return map;
+    return new Map(manifestFiles(old).map((entry) => [entry.file, entry]));
   } catch {
     return new Map();
   }
@@ -97,39 +122,35 @@ function previousFiles() {
 
 const MAGIC = { pdf: '%PDF', png: '\x89PNG' };
 
-async function download(years) {
+async function download(files) {
   mkdirSync(OUT, { recursive: true });
   const old = previousFiles();
   let bytes = 0;
   let fetched = 0;
   let unchanged = 0;
-  for (const year of years) {
-    for (const program of year.programs) {
-      for (const k of program.kruhs) {
-        const path = join(OUT, k.file);
-        const prev = old.get(k.file);
-        const cached = prev && existsSync(path) && statSync(path).size === prev.size;
-        const headers = {};
-        if (cached && prev.etag) headers['If-None-Match'] = prev.etag;
-        if (cached && prev.lastModified) headers['If-Modified-Since'] = prev.lastModified;
-        const res = await get(k.url, headers);
-        if (res.status === 304 && cached) {
-          Object.assign(k, { size: prev.size, etag: prev.etag ?? null, lastModified: prev.lastModified ?? null });
-          unchanged++;
-        } else {
-          const data = res.data;
-          const ext = k.file.slice(-3);
-          if (data.subarray(0, 4).toString('latin1') !== MAGIC[ext]) throw new FatalError(`${k.url}: not a ${ext.toUpperCase()} file`);
-          writeFileSync(path, data);
-          Object.assign(k, { size: data.length, etag: res.headers.get('etag'), lastModified: res.headers.get('last-modified') });
-          fetched++;
-        }
-        bytes += k.size;
-      }
+  for (const k of files) {
+    const path = join(OUT, k.file);
+    const prev = old.get(k.file);
+    const cached = prev && existsSync(path) && statSync(path).size === prev.size;
+    const headers = {};
+    if (cached && prev.etag) headers['If-None-Match'] = prev.etag;
+    if (cached && prev.lastModified) headers['If-Modified-Since'] = prev.lastModified;
+    const res = await get(k.url, headers);
+    if (res.status === 304 && cached) {
+      Object.assign(k, { size: prev.size, etag: prev.etag ?? null, lastModified: prev.lastModified ?? null });
+      unchanged++;
+    } else {
+      const data = res.data;
+      const ext = k.file.slice(-3);
+      if (data.subarray(0, 4).toString('latin1') !== MAGIC[ext]) throw new FatalError(`${k.url}: not a ${ext.toUpperCase()} file`);
+      writeFileSync(path, data);
+      Object.assign(k, { size: data.length, etag: res.headers.get('etag'), lastModified: res.headers.get('last-modified') });
+      fetched++;
     }
+    bytes += k.size;
   }
   // Drop timetables that are no longer on the website.
-  const keep = new Set(years.flatMap((y) => y.programs.flatMap((p) => p.kruhs.map((k) => k.file))));
+  const keep = new Set(files.map((k) => k.file));
   for (const name of readdirSync(OUT)) {
     if (SAFE_FILE.test(name) && !keep.has(name)) rmSync(join(OUT, name));
   }
@@ -141,12 +162,14 @@ try {
   if (checkOnly) {
     process.exitCode = checkPrograms(years) ? 0 : 1;
   } else {
-    const { bytes, fetched, unchanged } = await download(years);
+    const rooms = await crawlRooms();
+    const { bytes, fetched, unchanged } = await download(manifestFiles({ years, rooms }));
     const manifest = {
       version: MANIFEST_VERSION,
       generatedAt: new Date().toISOString(),
       source: `${SITE}/rozvrh/studenti/`,
       years,
+      rooms,
     };
     const tmp = join(OUT, 'manifest.json.tmp');
     writeFileSync(tmp, `${JSON.stringify(manifest, null, 2)}\n`);
@@ -158,7 +181,7 @@ try {
     }
     const programs = years.reduce((n, y) => n + y.programs.length, 0);
     console.log(
-      `\n${years.length} years, ${programs} programs, ${count} timetables (${(bytes / 1e6).toFixed(1)} MB; ${fetched} downloaded, ${unchanged} unchanged) → .cache/fjfi/source/`,
+      `\n${years.length} years, ${programs} programs, ${count} timetables, ${rooms.length} room timetables (${(bytes / 1e6).toFixed(1)} MB; ${fetched} downloaded, ${unchanged} unchanged) → .cache/fjfi/source/`,
     );
   }
 } catch (err) {
