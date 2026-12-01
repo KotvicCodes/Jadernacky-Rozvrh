@@ -129,8 +129,12 @@ async function main() {
             const recognized = await runtime.recognizeOfficial(image, {
               read: (crop, kind) => engine.read(PNG.sync.write({ width: crop.width, height: crop.height, data: Buffer.from(crop.data) }), kind),
             });
-            // Unlike a program, a room may have an empty timetable, but its grid must still be found.
-            if (!recognized && !(job.code && runtime.detectGeometry(image))) throw new Error('Timetable geometry or lessons could not be recognized');
+            if (!recognized) {
+              // Unlike a program, a room may have an empty timetable. Its grid must be found and really be
+              // blank: undetected lessons would make the room look free.
+              const geometry = job.code ? runtime.detectGeometry(image) : null;
+              if (!geometry || !runtime.isBlankGrid(image, geometry)) throw new Error('Timetable geometry or lessons could not be recognized');
+            }
             const lessons = (recognized?.lessons ?? []).map(({ id: _id, ...lesson }) => lesson);
             job.data = job.parse(job.code ? { code: job.code, lessons } : { version: 1, id: job.id, specId: job.specId, lessons });
             atomicJson(job.cacheFile, { fingerprint: job.fingerprint, data: job.data });

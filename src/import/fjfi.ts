@@ -183,6 +183,25 @@ export function classifyColor(rgb: Rgb, tolerance = 20): string | null {
 
 const isWhite = ([r, g, b]: Rgb) => r > 238 && g > 238 && b > 238;
 
+/**
+ * True when nothing is drawn between the grid lines. Tells an empty timetable
+ * from one whose lessons were not detected. Any colour counts as drawn, so
+ * lessons in a colour missing from the palette are noticed too.
+ */
+export function isBlankGrid(r: Raster, g: Geometry): boolean {
+  const inset = 4 * g.s;
+  for (let day = 0; day < DAYS.length; day++) {
+    for (let c = 0; c < HOUR_COUNT; c++) {
+      for (let y = Math.round(rowTop(g, day) + inset); y <= rowTop(g, day + 1) - inset; y++) {
+        for (let x = Math.round(hourX(g, c) + inset); x <= hourX(g, c + 1) - inset; x++) {
+          if (!isWhite(pixel(r, x, y))) return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
 export interface DetectedBlock {
   day: number;
   /** Whole hour the block starts at. */

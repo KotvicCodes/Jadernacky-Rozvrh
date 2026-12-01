@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import { EMBED_KEY, encodePayload } from '../src/embed';
-import { detectBlocks, detectGeometry, splitMetaStrip, type DetectedBlock } from '../src/import/fjfi';
+import { detectBlocks, detectGeometry, hourX, isBlankGrid, rowTop, splitMetaStrip, type DetectedBlock } from '../src/import/fjfi';
 import { guessSpecId, readEmbeddedSchedule } from '../src/import';
 import type { Raster } from '../src/import/raster';
 import { cleanLecturer, cleanRoom, cleanTitle, pickReading, recognizeOfficial, type OcrEngine } from '../src/import/recognize';
@@ -115,6 +115,26 @@ describe('official timetable detection', () => {
     const blocks = summary(detectBlocks(r, detectGeometry(r)!));
     expect(blocks).toContain('2 13+2 blue 0/1'); // AIZM
     expect(blocks).toContain('4 12+2 blue 0/1'); // ZONK
+  });
+
+  it('tells an empty timetable from lessons that were not detected', () => {
+    const src = fixture('room-T-211');
+    const r: Raster = { ...src, data: new Uint8Array(src.data) };
+    const g = detectGeometry(r)!;
+    expect(isBlankGrid(r, g)).toBe(false);
+
+    const paint = (x0: number, y0: number, x1: number, y1: number, rgb: number[]) => {
+      for (let y = Math.round(y0); y < y1; y++) for (let x = Math.round(x0); x < x1; x++) r.data.set(rgb, (y * r.width + x) * 4);
+    };
+    // Clear everything above the bottom frame line.
+    paint(hourX(g, 0), rowTop(g, 0) + 1, hourX(g, 12) + 1, g.bottom - 2, [255, 255, 255]);
+    expect(detectBlocks(r, g)).toEqual([]);
+    expect(isBlankGrid(r, g)).toBe(true);
+
+    // A block in a colour the palette does not have is not detected, but the grid is not blank.
+    paint(hourX(g, 4), rowTop(g, 1) + 1, hourX(g, 6), rowTop(g, 2) - 1, [20, 20, 20]);
+    expect(detectBlocks(r, g)).toEqual([]);
+    expect(isBlankGrid(r, g)).toBe(false);
   });
 
   it('works on zoomed, cropped screenshots', () => {
