@@ -168,7 +168,6 @@ async function main() {
   const keep = new Set(['manifest.json']);
   let bytes = 0;
   let lessons = 0;
-  let unnamed = 0;
   for (const job of jobs) {
     if (!job.data) throw new Error(`Missing recognition result for ${job.id}`);
     const json = JSON.stringify(job.data);
@@ -178,7 +177,6 @@ async function main() {
     atomicJson(join(OUT, file), job.data);
     bytes += Buffer.byteLength(json);
     lessons += job.data.lessons.length;
-    unnamed += job.data.lessons.filter((lesson) => !lesson.subject.trim()).length;
   }
   // All rooms are one file: the room finder needs every one of them.
   const rooms = { version: 1, rooms: roomJobs.map((job) => job.data) };
@@ -187,13 +185,22 @@ async function main() {
   keep.add(published.rooms);
   atomicJson(join(OUT, published.rooms), rooms);
   const roomLessons = rooms.rooms.reduce((n, room) => n + room.lessons.length, 0);
+  // No course code is shorter than two characters, so an empty or one-character title is a misread.
+  let review = 0;
+  for (const job of allJobs) {
+    for (const lesson of job.data.lessons) {
+      if (lesson.subject.trim().length > 1) continue;
+      review++;
+      console.log(`${job.id} day ${lesson.day} ${lesson.start}:00: ${JSON.stringify(lesson.subject)} (title to review)`);
+    }
+  }
   // Publish the manifest only once every timetable is complete and valid.
   atomicJson(join(OUT, 'manifest.json'), published);
   for (const file of readdirSync(OUT)) if (!keep.has(file) && /\.(json|pdf|png|tmp)$/.test(file)) rmSync(join(OUT, file));
-  console.log(`Published ${jobs.length} timetables, ${lessons} lessons, ${bytes} bytes of JSON; ${unnamed} unnamed lessons to review; ${reconciled.corrections.length} codes taken from shared lessons. ${roomJobs.length} rooms with ${roomLessons} lessons.`);
+  console.log(`Published ${jobs.length} timetables, ${lessons} lessons, ${bytes} bytes of JSON; ${review} lessons with an empty or one-character title to review; ${reconciled.corrections.length} codes taken from shared lessons. ${roomJobs.length} rooms with ${roomLessons} lessons.`);
   if (process.env.GITHUB_STEP_SUMMARY) {
     const { appendFileSync } = await import('node:fs');
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Timetable preprocessing: ${jobs.length} files, ${lessons} lessons, ${bytes} bytes of JSON, ${jobs.length - pending.length} reused results, ${unnamed} unnamed lessons, ${reconciled.corrections.length} codes taken from shared lessons, ${roomJobs.length} rooms with ${roomLessons} lessons.\n`);
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Timetable preprocessing: ${jobs.length} files, ${lessons} lessons, ${bytes} bytes of JSON, ${jobs.length - pending.length} reused results, ${review} lessons with an empty or one-character title, ${reconciled.corrections.length} codes taken from shared lessons, ${roomJobs.length} rooms with ${roomLessons} lessons.\n`);
   }
 }
 
