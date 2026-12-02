@@ -62,7 +62,9 @@
   white-space: nowrap;
 }
 
+/* On phones the dialog itself is the only scroller. A list that scrolls inside it
+   (even by a rounding pixel) catches the swipe on iOS, so the dialog would not move. */
 @media (max-width: 600px) {
   .rooms-list { grid-template-columns: 1fr; }
-  .rooms-groups { max-height: none; }
+  .rooms-groups, .rooms-busy-list { max-height: none; overflow: visible; overscroll-behavior: auto; }
 }
