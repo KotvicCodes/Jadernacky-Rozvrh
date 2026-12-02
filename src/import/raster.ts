@@ -81,16 +81,24 @@ export function inkBounds(src: Raster, rect: Rect, pad = 1): Rect | null {
 
 /**
  * Crops `rect`, scales it by `factor` (bilinear) and turns it into dark text
- * on white with a white margin — the input OCR handles best. Darkness is the
+ * on white with a white margin, the input OCR handles best. Darkness is the
  * distance from the background colour, so black or red text works on any
  * lesson colour; anti-aliasing is kept as grey for the OCR's own binarisation.
+ * Pixels lighter than the background are background: official timetables
+ * outline titles in white, and counting that outline as ink merges the
+ * letters into blobs that OCR misreads (YDIM1 as "D", UOP as "0").
  */
 export function prepareForOcr(src: Raster, rect: Rect, factor: number, bg: Rgb = dominantColor(src, rect), margin = 12): Raster {
+  const bgLuma = luma(bg);
+  const sample = (x: number, y: number) => {
+    const rgb = pixel(src, x, y);
+    return luma(rgb) >= bgLuma ? 0 : colorDistance(rgb, bg);
+  };
   // Blurry screenshots never reach full black, so stretch the contrast to
   // the darkest pixel actually present in the crop.
   let darkest = 0;
   for (let y = Math.round(rect.y); y < rect.y + rect.h; y++) {
-    for (let x = Math.round(rect.x); x < rect.x + rect.w; x++) darkest = Math.max(darkest, colorDistance(pixel(src, x, y), bg));
+    for (let x = Math.round(rect.x); x < rect.x + rect.w; x++) darkest = Math.max(darkest, sample(x, y));
   }
   const full = Math.max(1, Math.min(colorDistance(bg, [0, 0, 0]), darkest) * 0.8);
   const w = Math.max(1, Math.round(rect.w * factor));
@@ -98,7 +106,6 @@ export function prepareForOcr(src: Raster, rect: Rect, factor: number, bg: Rgb =
   const outW = w + 2 * margin;
   const outH = h + 2 * margin;
   const data = new Uint8ClampedArray(outW * outH * 4).fill(255);
-  const sample = (x: number, y: number) => colorDistance(pixel(src, x, y), bg);
   for (let oy = 0; oy < h; oy++) {
     const sy = rect.y + (oy + 0.5) / factor - 0.5;
     const y0 = Math.floor(sy);

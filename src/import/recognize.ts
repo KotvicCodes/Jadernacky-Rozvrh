@@ -91,6 +91,33 @@ export function cleanRoom(text: string): string {
 }
 
 /**
+ * Reads the text in one region of a timetable drawn at template scale `s`.
+ * Titles and the corner ID are read at TITLE_SCALES, small print at
+ * META_SCALES; a course title is matched against the lesson's department.
+ */
+export async function readRegion(r: Raster, rect: Rect | null, s: number, engine: OcrEngine, kind: TextKind, department?: string): Promise<string> {
+  if (!rect || rect.w < 2 || rect.h < 2) return '';
+  const text = inkBounds(r, rect, Math.max(1, s));
+  if (!text) return '';
+  // The background comes from the whole area; the tight crop is mostly text.
+  const bg = dominantColor(r, rect);
+  // Lecturers and rooms are snapped to the official lists before voting,
+  // so near-misses at different zooms agree on the same name.
+  const clean = {
+    title: cleanTitle,
+    spec: cleanTitle,
+    lecturer: (t: string) => snapLecturer(cleanLecturer(t)),
+    room: (t: string) => snapRoom(cleanRoom(t)),
+  }[kind];
+  const readings: OcrResult[] = [];
+  for (const scale of kind === 'title' || kind === 'spec' ? TITLE_SCALES : META_SCALES) {
+    const result = await engine.read(prepareForOcr(r, text, scale / s, bg), kind);
+    readings.push({ text: clean(result.text), confidence: result.confidence });
+  }
+  return kind === 'title' ? pickCourseReading(readings, department) : pickReading(readings);
+}
+
+/**
  * Turns an official FJFI timetable image into lessons. Returns null when the
  * image is not recognised as one.
  */
@@ -103,38 +130,18 @@ export async function recognizeOfficial(
   if (!g) return null;
   const blocks = detectBlocks(r, g);
   if (blocks.length === 0) return null;
-  const read = async (rect: Rect | null, kind: TextKind, scales: number[] = META_SCALES, department?: string): Promise<string> => {
-    if (!rect || rect.w < 2 || rect.h < 2) return '';
-    const text = inkBounds(r, rect, Math.max(1, g.s));
-    if (!text) return '';
-    // The background comes from the whole area; the tight crop is mostly text.
-    const bg = dominantColor(r, rect);
-    // Lecturers and rooms are snapped to the official lists before voting,
-    // so near-misses at different zooms agree on the same name.
-    const clean = {
-      title: cleanTitle,
-      spec: cleanTitle,
-      lecturer: (t: string) => snapLecturer(cleanLecturer(t)),
-      room: (t: string) => snapRoom(cleanRoom(t)),
-    }[kind];
-    const readings: OcrResult[] = [];
-    for (const scale of scales) {
-      const result = await engine.read(prepareForOcr(r, text, scale / g.s, bg), kind);
-      readings.push({ text: clean(result.text), confidence: result.confidence });
-    }
-    return kind === 'title' ? pickCourseReading(readings, department) : pickReading(readings);
-  };
+  const read = (rect: Rect | null, kind: TextKind, department?: string) => readRegion(r, rect, g.s, engine, kind, department);
 
   const total = blocks.length + 1;
   let done = 0;
-  const specText = cleanTitle(await read(specIdRect(g), 'spec', TITLE_SCALES));
+  const specText = cleanTitle(await read(specIdRect(g), 'spec'));
   onProgress?.(++done, total);
 
   const lessons: Lesson[] = [];
   for (const b of blocks) {
     const parts = splitMetaStrip(r, b.metaRect, g.s);
     const [subject, lecturer, room] = [
-      cleanTitle(await read(b.titleRect, 'title', TITLE_SCALES, PALETTE.find((color) => color.id === b.color)?.code)),
+      cleanTitle(await read(b.titleRect, 'title', PALETTE.find((color) => color.id === b.color)?.code)),
       await read(parts.lecturer, 'lecturer'),
       await read(parts.room, 'room'),
     ];
