@@ -99,6 +99,8 @@ Every deployment run automatically:
    copy's code is not a known course (OCR read `D` for `DIM1`) and the other copies agree on exactly one
    known code, that code is used. These fixes are also bundled into the app and applied to timetables
    saved in the browser when they load, so earlier imports are corrected without importing again.
+   No course code is shorter than two characters, so lessons with an empty or one-character title are
+   listed in the log and counted in the run summary for review.
    The November 2026 set contains 108 timetables and 1,968 lessons in about 208 KB of lesson JSON, instead
    of 70.7 MB of source PDFs. Selecting a timetable downloads only its JSON and creates a fresh editable tab.
    Room timetables are published as one more file, used only by Volné učebny.
