@@ -21,7 +21,7 @@
     "@napi-rs/canvas": "^1.2.0",
     "@types/node": "^26.6.6",
     "@types/pngjs": "^6.0.5",
-    "jsdom": "^29.1.1",
+    "jsdom": "^31.0.1",
     "pngjs": "^7.0.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
