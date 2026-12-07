@@ -21,8 +21,11 @@ describe('renderGrid', () => {
     const onLessonClick = vi.fn();
     const grid = renderGrid(schedule, { onSlotClick: vi.fn(), onLessonClick, onLessonMove: vi.fn() });
     const el = grid.querySelector<HTMLElement>('.track[data-day="2"] .lesson')!;
-    expect(el.style.left).toBe(`${(4 / HOUR_COUNT) * 100}%`);
-    expect(el.style.width).toBe(`${(3 / HOUR_COUNT) * 100}%`);
+    // CSS serialization can round fractional percentages.
+    expect(el.style.left).toMatch(/%$/);
+    expect(parseFloat(el.style.left)).toBeCloseTo((4 / HOUR_COUNT) * 100, 4);
+    expect(el.style.width).toMatch(/%$/);
+    expect(parseFloat(el.style.width)).toBeCloseTo((3 / HOUR_COUNT) * 100, 4);
     expect(el.querySelector('.lesson-title')?.textContent).toBe('<b>MAN</b>');
     expect(el.querySelector('b')).toBeNull();
     expect(el.querySelector('.lesson-room')?.textContent).toBe('B-103');
