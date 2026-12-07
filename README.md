@@ -60,7 +60,8 @@ including the one third-party download (the OCR engine, from a CDN), and how to 
 
 ## Development
 
-Use Node.js 22.22.2+, 24.15.0+, or 26+ to satisfy the test dependencies' supported version ranges.
+Use Node.js 22 (22.22.2 or later), Node.js 24 (24.15.0 or later), or Node.js 26 or later
+to satisfy the test dependencies' supported version ranges.
 
 ```sh
 npm install
