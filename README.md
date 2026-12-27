@@ -5,6 +5,8 @@ own timetable, styled after the official schedules at
 [rozvrh.fjfi.cvut.cz](https://rozvrh.fjfi.cvut.cz/rozvrh/studenti/bs1), and
 download it as a PDF.
 
+![Jaderňácký Rozvrh with an example weekly timetable, coloured by department](docs/screenshot.png)
+
 ## Features
 
 - Timetable grid laid out like the official one: Monday–Friday rows, 8:00–20:00 columns.
