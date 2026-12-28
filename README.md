@@ -5,7 +5,7 @@ own timetable, styled after the official schedules at
 [rozvrh.fjfi.cvut.cz](https://rozvrh.fjfi.cvut.cz/rozvrh/studenti/bs1), and
 download it as a PDF.
 
-![Jaderňácký Rozvrh showing a second-year Jaderné reaktory timetable, coloured by department](docs/screenshot.png)
+![Jaderňácký Rozvrh showing a second-year Jaderné reaktory timetable, with one lesson being dragged off the grid to delete it](docs/screenshot.png)
 
 ## Features
 
