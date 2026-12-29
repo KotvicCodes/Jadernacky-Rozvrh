@@ -708,4 +708,30 @@ describe('the app open in two browser tabs', () => {
     await vi.waitFor(() => expect(loadState().schedules[0]!.lessons.map((l) => l.subject)).toEqual(['THEIRS', 'MINE']));
     expect(loadState().schedules).toHaveLength(3);
   });
+
+  /** Saves like another browser tab, and tells this one. */
+  const saveElsewhere = (change: (state: ReturnType<typeof loadState>) => void) => {
+    const theirs = loadState();
+    change(theirs);
+    saveState(theirs);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'jaderka-rozvrh:v1' }));
+  };
+
+  it('still edits the current ID after the other tab only switched timetables', () => {
+    const root = setup();
+    const edit = () => {
+      root.querySelector<HTMLButtonElement>('.corner-edit')!.click();
+      return root.querySelector<HTMLInputElement>('input.corner-input')!;
+    };
+    root.querySelector<HTMLButtonElement>('.tab-add')!.click();
+    typeAndPress(edit(), 'JCF1', 'Enter');
+    saveElsewhere((s) => { s.activeId = s.schedules[0]!.id; });
+    const obor = root.querySelector<HTMLSelectElement>('.toolbar select')!;
+    obor.value = 'KT';
+    obor.dispatchEvent(new Event('change', { bubbles: true }));
+    const input = edit();
+    expect(input.value).toBe('KT1');
+    typeAndPress(input, 'JCF1', 'Enter');
+    expect(root.querySelector('.corner-edit')!.textContent).toBe('JCF1');
+  });
 });

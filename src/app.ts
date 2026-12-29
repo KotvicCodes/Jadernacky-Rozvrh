@@ -142,11 +142,11 @@ export class App {
   private syncFromOtherTabs(): void {
     const theirs = this.saved.external();
     if (!theirs) return;
-    // Which timetable is open stays each browser tab's own choice.
+    // Which timetable is open stays each browser tab's own choice, so a mere switch there changes nothing here.
+    if (JSON.stringify(theirs.schedules) === JSON.stringify(this.state.schedules)) return;
     const activeId = theirs.schedules.some((s) => s.id === this.state.activeId) ? this.state.activeId : theirs.activeId;
-    const changed = JSON.stringify(theirs.schedules) !== JSON.stringify(this.state.schedules);
     this.state = { schedules: theirs.schedules, activeId };
-    if (changed) this.render();
+    this.render();
   }
 
   /** Runs a slow action unless the same kind is already running. */
