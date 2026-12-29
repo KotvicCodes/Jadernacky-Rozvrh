@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { CANCEL_DISTANCE, nearBar, tabDragFrame, type TabSlot } from '../src/tab-drag';
 
