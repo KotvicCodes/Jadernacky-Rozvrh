@@ -34,6 +34,8 @@ async function main() {
   });
   const code = (Array.isArray(built) ? built[0] : built).output.find((entry) => entry.type === 'chunk').code;
   const runtimeHash = sha(code);
+  // Bundles of earlier versions would otherwise pile up in the restored cache.
+  for (const file of readdirSync(CACHE)) if (/^runtime-[0-9a-f]+\.mjs$/.test(file)) rmSync(join(CACHE, file));
   const runtimeFile = join(CACHE, `runtime-${runtimeHash}.mjs`);
   writeFileSync(runtimeFile, code);
   const runtime = await import(pathToFileURL(runtimeFile).href);
@@ -149,10 +151,10 @@ async function main() {
       if (failure) throw failure.reason;
     } finally { await Promise.allSettled(engines.map(({ worker }) => worker.terminate())); }
   }
-  // Lectures shared by several programs are printed the same in each timetable;
-  // a copy OCR misread takes the code the other copies agree on.
   const missing = allJobs.find((job) => !job.data);
   if (missing) throw new Error(`Missing recognition result for ${missing.id}`);
+  // Lectures shared by several programs are printed the same in each timetable;
+  // a copy OCR misread takes the code the other copies agree on.
   const reconciled = runtime.reconcileSharedLessons(jobs.map((job) => ({ id: job.id, lessons: job.data.lessons })));
   reconciled.timetables.forEach((timetable, index) => {
     jobs[index].data = runtime.parseOfficialTimetable({ ...jobs[index].data, lessons: timetable.lessons }, jobs[index].id);
@@ -169,7 +171,6 @@ async function main() {
   let bytes = 0;
   let lessons = 0;
   for (const job of jobs) {
-    if (!job.data) throw new Error(`Missing recognition result for ${job.id}`);
     const json = JSON.stringify(job.data);
     const file = `${job.id}-${sha(json).slice(0, 16)}.json`;
     job.entry.file = file;
