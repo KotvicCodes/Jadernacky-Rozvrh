@@ -10,7 +10,7 @@ download it as a PDF.
 ## Features
 
 - Timetable grid laid out like the official one: Monday–Friday rows, 8:00–20:00 columns.
-- Click any free hour slot to add a lesson; click a lesson to edit or delete it. Dragging a lesson clearly off the timetable (or pressing Delete / ⌫ on it) deletes it, with **Vrátit** (or Ctrl+Z / ⌘Z) for a few seconds to undo.
+- Click any free hour slot to add a lesson; click a lesson to edit or delete it. Dragging a lesson clearly off the timetable (or pressing Delete / ⌫ on it) deletes it too. After any deletion, **Vrátit** (or Ctrl+Z / ⌘Z) undoes it for a few seconds.
 - Each lesson has a subject, classroom, lecturer, duration and colour.
 - Lessons always start on a whole hour (10:00, 11:00, …) and end by 20:00.
 - Colours follow the official scheme: one colour per department (katedra), labelled with its abbreviation (KM, KF, KHVJ, KIPL, KLFF, KMAT, KJCH, KDAIZ, KJR, KSI).
@@ -48,7 +48,7 @@ download it as a PDF.
     retried. Mixed-case exercise suffix misreads such as `FANA1cY` are normalized.
 - **Nahradit hodinu** (replace a lesson): pick the subject you have to miss (each is listed once; for a subject taught more than once a week you then pick which lesson; only exercises, whose codes end in `cv`, are offered), and the app searches every official timetable of every year for the same course code (rooms and lecturers may differ). The results are drawn over your own timetable in a strip under each day: each block shows its teacher and room. Lessons that fall into your free time are highlighted, and ones that clash with your lessons (or with the skipped one) are greyed out. The list above the timetable shows the free options with the timetables they come from, by abbreviation (`JCF2`, `FI_IPL`); the clashing ones are folded underneath. Clicking an option highlights it in both places. Your timetable is not changed. The official timetables are kept in the browser's cache until a deployment publishes new ones.
 - **Volné učebny** (free rooms), for teachers who need to move a lesson: pick the building (or all of them; the choice is remembered in the browser), weekday, start and length. The time is filled in from the device's clock and can be changed: it is the current two-hour block (8:00–10:00 at 9:30), or outside 8:00–20:00 and at weekends the next weekday block from 8:00. The app checks the official [room timetables](https://rozvrh.fjfi.cvut.cz/rozvrh/ucebny) and every program timetable for the whole requested time and lists the rooms with nothing scheduled then. The room timetables also have courses missing from the program timetables; if they cannot be loaded, the dialog shows an error instead of free rooms. A few rooms have no published timetable (KF-122, KLFF-LPR and KLFF-240 in December 2026), so only program timetables are checked for them. Free rooms are grouped by building, with their description and capacity. Rooms with an overlapping lesson are folded underneath with what occupies them, and when nothing is free the dialog says so and the time can be changed right there. It also warns when the time clashes with another lesson in your timetable. Only FJFI rooms in Prague are offered (Děčín and other faculties' rooms are not), and one-off bookings such as exams are not published, so check the room in KOS or Outlook before booking it. Your timetable is not changed.
-- Several schedules (e.g. one per semester) are kept side by side as tabs: click a tab to switch, double-click it (or press F2) to rename it, `+` adds a new one, and its × (or Delete) closes it after a confirmation. Drag from anywhere on a tab to reorder it (it follows the pointer and the other tabs make room; Esc or letting go far from the tab bar puts it back), or press Alt + Left/Right. Tab order and timetables are saved in the browser (`localStorage`).
+- Several schedules (e.g. one per semester) are kept side by side as tabs: click a tab to switch, double-click it (or press F2) to rename it, `+` adds a new one, and its × (or Delete) closes it after a confirmation. Drag from anywhere on a tab to reorder it (it follows the pointer and the other tabs make room; Esc or letting go far from the tab bar puts it back), or press Alt + Left/Right. Tab order and timetables are saved in the browser (`localStorage`). With the app open in several browser tabs, each takes over what the others save.
 - On phones, the complete week fits the screen using the desktop timetable proportions and a narrower weekday column. Pinch to zoom for reading or moving small lessons. Lesson, import and Volné učebny dialogs scroll as a whole, so all their fields, results and buttons stay reachable.
 
 Built with plain TypeScript and [Vite](https://vite.dev); no UI framework.
@@ -70,12 +70,42 @@ npm install
 npm run dev        # local dev server
 npm run typecheck  # TypeScript checks
 npm test           # unit tests (Vitest)
-npm run build      # production build into dist/
+npm run build      # type check and production build into dist/
+npm run e2e        # browser tests (Playwright) of the build in dist/
+npm run check      # all of the above, as CI runs them
 npm run sync-fjfi       # cache source PDFs and refresh bachelor choices
 npm run preprocess-fjfi # recognize cached PDFs; publish JSON in public/fjfi/ for web imports
 npm run check-programs  # does PROGRAMS in src/config.ts still match the website?
 npm run update-courses # refresh the course-code dictionary from the official catalogue
 ```
+
+The browser tests need Chromium once: `npx playwright install --only-shell chromium`. To keep it inside the
+checkout, set `PLAYWRIGHT_BROWSERS_PATH=$PWD/.cache/ms-playwright` for both commands. The tests start their own
+server with made-up timetables, block every other network request and write only to `.cache/`.
+
+Unit tests run in Node. A test file that needs a DOM starts with `// @vitest-environment jsdom`.
+
+### Project layout
+
+| Where | What |
+| --- | --- |
+| `src/app.ts` | The app's state, and what each action does to it. Saves and redraws after every change. |
+| `src/tabs.ts`, `toolbar.ts`, `grid.ts` | The tab bar, the pickers and buttons, and the timetable. They draw and report clicks, but keep no data. |
+| `src/dialog.ts`, `finder.ts`, `room-finder.ts`, `import/web.ts` | The four dialogs, built on `modal.ts`. |
+| `src/model.ts`, `config.ts`, `storage.ts` | Lessons and timetables, the fixed lists (programs, colours, hours), and saving in the browser. |
+| `src/replacements.ts`, `rooms.ts` | The searches behind Nahradit hodinu and Volné učebny, without any UI. |
+| `src/render.ts`, `export.ts`, `pdf.ts`, `png.ts`, `embed.ts` | PDF and PNG export, with the timetable data embedded. |
+| `src/import/` | Reading files: finding the grid (`fjfi.ts`), OCR (`recognize.ts`) and correcting it (`courses.ts`, `snap.ts`, `reconcile.ts`). `manifest.ts` and `catalog.ts` load the published timetables. |
+| `src/import/known-*.ts` | Generated lists. Do not edit by hand. |
+| `scripts/` | Fetching and recognizing the official timetables during deployment. |
+| `tests/`, `e2e/` | Unit tests and browser tests. |
+
+Two conventions keep the app pleasant to use:
+
+- An error meant for the user is a `UserError` with a Czech message. `userMessage()` replaces any other error
+  with a general one, so raw library errors and URLs never reach the page.
+- A control that is rebuilt on redraw has a `data-focus` key, so keyboard focus returns to it (`keepFocus` in
+  `src/dom.ts`).
 
 ## Automatic updates and deployment
 
