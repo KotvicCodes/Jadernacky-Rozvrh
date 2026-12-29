@@ -717,6 +717,29 @@ describe('the app open in two browser tabs', () => {
     window.dispatchEvent(new StorageEvent('storage', { key: 'jaderka-rozvrh:v1' }));
   };
 
+  it('keeps a name being typed, and saves it into the updated timetables', () => {
+    const root = setup();
+    root.querySelector<HTMLButtonElement>('.tab-add')!.click();
+    tabs(root)[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true }));
+    const input = root.querySelector<HTMLInputElement>('input.tab-input')!;
+    input.value = 'Rozepsaný';
+    saveElsewhere((s) => { s.schedules.push(createSchedule('KT1')); });
+    expect(input.isConnected).toBe(true);
+    typeAndPress(input, 'Rozepsaný', 'Enter');
+    expect(tabs(root).map((t) => t.textContent)).toEqual(['Rozepsaný', 'Rozvrh 2', 'KT1']);
+    expect(loadState().schedules.map((s) => s.name || s.specId)).toEqual(['Rozepsaný', '', 'KT1']);
+  });
+
+  it('shows the update after a cancelled rename, even of a timetable deleted elsewhere', () => {
+    const root = setup();
+    root.querySelector<HTMLButtonElement>('.tab-add')!.click();
+    tabs(root)[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true }));
+    saveElsewhere((s) => { s.schedules.shift(); });
+    typeAndPress(root.querySelector<HTMLInputElement>('input.tab-input')!, 'x', 'Escape');
+    expect(tabs(root).map((t) => t.textContent)).toEqual(['Rozvrh 1']);
+    expect(loadState().schedules).toHaveLength(1);
+  });
+
   it('still edits the current ID after the other tab only switched timetables', () => {
     const root = setup();
     const edit = () => {

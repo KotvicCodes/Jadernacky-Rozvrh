@@ -16,6 +16,18 @@ export interface InlineEditOptions {
   onCommit(value: string): void;
 }
 
+/** The field being edited, and what waits for it to close. */
+let editing: { input: HTMLInputElement; waiting: Set<() => void> } | null = null;
+
+/**
+ * Runs `action` now, or once the open inline edit is saved or cancelled. For
+ * redraws, which would throw away the field and the text typed so far.
+ */
+export function afterInlineEdit(action: () => void): void {
+  if (editing?.input.isConnected) editing.waiting.add(action);
+  else action();
+}
+
 /**
  * Swaps `target` for a text field holding `value`. Enter or leaving the field
  * saves, Escape cancels; either way `target` is put back before the callback
@@ -56,10 +68,10 @@ export function startInlineEdit(target: HTMLElement, options: InlineEditOptions)
   // (a shorter tab name pulls the next tabs in) before the press becomes a click.
   let pressed = false;
   const onPress = () => { pressed = true; };
-  const holdSize = () => {
-    target.style.minWidth = `${input.getBoundingClientRect().width}px`;
-    // The click follows mouseup synchronously.
-    document.addEventListener('mouseup', () => setTimeout(() => { target.style.minWidth = ''; }, 0), { once: true, capture: true });
+  // The click follows mouseup synchronously.
+  const afterPress = (action: () => void) => {
+    if (pressed) document.addEventListener('mouseup', () => setTimeout(action, 0), { once: true, capture: true });
+    else action();
   };
   document.addEventListener('mousedown', onPress, true);
   let done = false;
@@ -67,11 +79,17 @@ export function startInlineEdit(target: HTMLElement, options: InlineEditOptions)
     if (done) return;
     done = true;
     document.removeEventListener('mousedown', onPress, true);
-    if (pressed && options.keepSize) holdSize();
+    if (pressed && options.keepSize) {
+      target.style.minWidth = `${input.getBoundingClientRect().width}px`;
+      afterPress(() => { target.style.minWidth = ''; });
+    }
+    const waiting = editing?.input === input ? editing.waiting : null;
+    if (waiting) editing = null;
     if (input.isConnected) input.replaceWith(target);
     // When the field lost focus by itself, the user is already elsewhere.
     if (refocus) target.focus();
     if (save) options.onCommit(input.value.trim());
+    if (waiting?.size) afterPress(() => waiting.forEach((action) => action()));
   };
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -89,6 +107,7 @@ export function startInlineEdit(target: HTMLElement, options: InlineEditOptions)
   input.addEventListener('click', (e) => e.stopPropagation());
   input.addEventListener('dblclick', (e) => e.stopPropagation());
   target.replaceWith(input);
+  editing = { input, waiting: new Set() };
   input.focus();
   input.select();
   return input;

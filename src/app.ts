@@ -6,6 +6,7 @@ import { downloadPdf, downloadPng } from './export';
 import { listenForFiles } from './file-drop';
 import { openFinderDialog, renderFinderPanel, type FinderSearch } from './finder';
 import { lessonFocusKey, optionFocusKey, renderGrid, slotFocusKey, updateCorner, type GridOverlay } from './grid';
+import { afterInlineEdit } from './inline-edit';
 import { countLabel } from './labels';
 import { cleanText, createSchedule, normalizeLesson, scheduleLabel, type Lesson, type Schedule } from './model';
 import { findReplacements } from './replacements';
@@ -175,7 +176,12 @@ export class App {
     updateCorner(this.boardHost, this.active);
   }
 
+  /** Redraws everything, once an open rename or ID edit is finished. */
   private render(): void {
+    afterInlineEdit(this.draw);
+  }
+
+  private readonly draw = (): void => {
     const scrollLeft = this.boardHost.querySelector('.board-scroll')?.scrollLeft ?? 0;
     const listScroll = [...this.boardHost.querySelectorAll('.finder-list')].map((el) => el.scrollTop);
     const finder = this.finderView();
@@ -200,7 +206,7 @@ export class App {
     this.fitBoard();
     grid.scrollLeft = scrollLeft;
     this.boardHost.querySelectorAll('.finder-list').forEach((el, i) => (el.scrollTop = listScroll[i] ?? 0));
-  }
+  };
 
   /** Fit the complete desktop timetable on a phone, keeping its proportions.
    * Native pinch zoom remains available for reading/editing small lessons. */
