@@ -52,10 +52,22 @@ export function startInlineEdit(target: HTMLElement, options: InlineEditOptions)
     input.addEventListener('input', fit);
     queueMicrotask(fit);
   }
+  // Leaving the field by pressing something else must not move that thing away
+  // (a shorter tab name pulls the next tabs in) before the press becomes a click.
+  let pressed = false;
+  const onPress = () => { pressed = true; };
+  const holdSize = () => {
+    target.style.minWidth = `${input.getBoundingClientRect().width}px`;
+    // The click follows mouseup synchronously.
+    document.addEventListener('mouseup', () => setTimeout(() => { target.style.minWidth = ''; }, 0), { once: true, capture: true });
+  };
+  document.addEventListener('mousedown', onPress, true);
   let done = false;
   const finish = (save: boolean, refocus: boolean) => {
     if (done) return;
     done = true;
+    document.removeEventListener('mousedown', onPress, true);
+    if (pressed && options.keepSize) holdSize();
     if (input.isConnected) input.replaceWith(target);
     // When the field lost focus by itself, the user is already elsewhere.
     if (refocus) target.focus();
@@ -73,6 +85,7 @@ export function startInlineEdit(target: HTMLElement, options: InlineEditOptions)
   });
   input.addEventListener('blur', () => finish(true, false));
   // Keep clicks inside the field from reaching handlers on the parent.
+  input.addEventListener('mousedown', () => { pressed = false; });
   input.addEventListener('click', (e) => e.stopPropagation());
   input.addEventListener('dblclick', (e) => e.stopPropagation());
   target.replaceWith(input);
