@@ -360,9 +360,9 @@ export class App {
       const { pickFjfiTimetable } = await import('./import/web');
       const picked = await pickFjfiTimetable();
       if (picked) {
-        this.state.schedules.push(picked.schedule);
-        this.state.activeId = picked.schedule.id;
-        this.commit(`Importováno ${picked.schedule.lessons.length} hodin.`);
+        this.state.schedules.push(picked);
+        this.state.activeId = picked.id;
+        this.commit(`Importováno ${picked.lessons.length} hodin.`);
       }
     } catch (err) {
       this.status.textContent = `Import se nepovedl: ${err instanceof Error ? err.message : String(err)}`;

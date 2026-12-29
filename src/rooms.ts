@@ -8,12 +8,10 @@
 import { DAYS, FIRST_HOUR, LAST_HOUR } from './config';
 import { KNOWN_ROOM_DETAILS, type KnownRoom } from './import/known-names';
 import type { RoomTimetable } from './import/official-data';
-import type { Lesson, LessonDraft } from './model';
-import { overlaps, subjectKey, type CatalogTimetable } from './replacements';
+import { overlaps, type Lesson, type LessonDraft, type Slot } from './model';
+import { subjectKey, type CatalogTimetable } from './replacements';
 
 export type { KnownRoom };
-
-type Slot = Pick<LessonDraft, 'day' | 'start' | 'duration'>;
 
 /**
  * Rooms the finder offers: FJFI rooms in Prague. The Děčín timetables are

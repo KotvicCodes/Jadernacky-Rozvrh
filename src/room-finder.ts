@@ -3,12 +3,11 @@
  * sees which rooms are free for the whole time. It opens with the current
  * weekday and two-hour block. Nothing in the timetable changes.
  */
-import { DAYS } from './config';
-import { closeOnBackdropClick } from './dialog';
 import { h } from './dom';
-import { slotLabel } from './finder';
-import { formatHour, maxDuration, startHours, type Lesson } from './model';
 import type { RoomCatalog } from './import/catalog';
+import { countLabel, failedLabel, slotLabel, timeRange } from './labels';
+import { field, openModal, slotFields } from './modal';
+import type { Lesson } from './model';
 import { FINDER_ROOMS, capacityLabel, currentSlot, findFreeRooms, groupByBuilding, ownClashes, roomDescription, type KnownRoom } from './rooms';
 import './finder.css';
 import './room-finder.css';
@@ -35,10 +34,6 @@ function rememberBuilding(building: string): void {
   }
 }
 
-function countLabel(n: number, one: string, few: string, many: string): string {
-  return `${n} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`;
-}
-
 /** Opens the dialog; resolves when it is closed. */
 export function openRoomFinder(lessons: readonly Lesson[]): Promise<void> {
   return new Promise((resolve) => {
@@ -58,20 +53,7 @@ export function openRoomFinder(lessons: readonly Lesson[]): Promise<void> {
       h('option', { value: ALL_BUILDINGS, selected: initialBuilding === ALL_BUILDINGS }, 'Všechny budovy'),
       ...buildings.map((b) => h('option', { value: b, selected: b === initialBuilding }, b)),
     );
-    const current = currentSlot(new Date());
-    const day = h('select', { name: 'day' }, ...DAYS.map((d, i) => h('option', { value: i, selected: i === current.day }, d)));
-    const start = h('select', { name: 'start' }, ...startHours().map((hour) => h('option', { value: hour, selected: hour === current.start }, formatHour(hour))));
-    const duration = h('select', { name: 'duration' });
-    const fillDurations = (selected: number) => {
-      const max = maxDuration(Number(start.value));
-      duration.replaceChildren();
-      for (let d = 1; d <= max; d++) duration.append(h('option', { value: d, selected: d === Math.min(selected, max) }, `${d} h`));
-    };
-    fillDurations(current.duration);
-
-    const slot = () => ({ day: Number(day.value), start: Number(start.value), duration: Number(duration.value) });
-
-    const field = (label: string, control: HTMLElement) => h('label', { class: 'field' }, h('span', {}, label), control);
+    const time = slotFields(currentSlot(new Date()), () => render());
     const clash = h('p', { class: 'rooms-clash', hidden: true });
     const results = h('div', { class: 'rooms-results' });
     // One short line for screen readers instead of re-reading the whole list on every change.
@@ -87,7 +69,7 @@ export function openRoomFinder(lessons: readonly Lesson[]): Promise<void> {
     );
 
     const render = () => {
-      const s = slot();
+      const s = time.value();
       const mine = ownClashes(lessons, s);
       clash.hidden = !mine.length;
       clash.textContent = mine.length
@@ -140,7 +122,7 @@ export function openRoomFinder(lessons: readonly Lesson[]): Promise<void> {
               { 'data-room': room.code },
               h('strong', {}, room.code),
               ' ',
-              uses.map((u) => `${u.subject || 'hodina'} ${formatHour(u.start)}–${formatHour(u.start + u.duration)}${u.sources.length ? ` (${u.sources.join(', ')})` : ''}`).join('; '),
+              uses.map((u) => `${u.subject || 'hodina'} ${timeRange(u)}${u.sources.length ? ` (${u.sources.join(', ')})` : ''}`).join('; '),
             )),
           ),
         );
@@ -152,7 +134,7 @@ export function openRoomFinder(lessons: readonly Lesson[]): Promise<void> {
         heading,
         freeSection,
         busySection ?? '',
-        catalog.failed ? h('p', { class: 'finder-note' }, `${countLabel(catalog.failed, 'rozvrh se nepodařilo načíst', 'rozvrhy se nepodařilo načíst', 'rozvrhů se nepodařilo načíst')}, některé obsazené učebny proto mohou vypadat volně.`) : '',
+        catalog.failed ? h('p', { class: 'finder-note' }, `${failedLabel(catalog.failed)}, některé obsazené učebny proto mohou vypadat volně.`) : '',
       );
     };
 
@@ -177,37 +159,29 @@ export function openRoomFinder(lessons: readonly Lesson[]): Promise<void> {
       rememberBuilding(building.value);
       render();
     });
-    day.addEventListener('change', render);
-    start.addEventListener('change', () => {
-      fillDurations(Number(duration.value));
-      render();
-    });
-    duration.addEventListener('change', render);
 
     const form = h(
       'form',
       { method: 'dialog', class: 'lesson-form finder-form rooms-form' },
       h('h2', {}, 'Volné učebny'),
       field('Budova', building),
-      h('div', { class: 'field-row field-row--3' }, field('Den', day), field('Začátek', start), field('Délka', duration)),
+      time.element,
       clash,
       results,
       announce,
       h('div', { class: 'dialog-actions' }, h('span', { class: 'spacer' }), closeBtn),
     );
     form.addEventListener('submit', (event) => event.preventDefault());
-    const dialog = h('dialog', { class: 'lesson-dialog finder-dialog rooms-dialog', 'aria-label': 'Volné učebny' }, form);
-    closeBtn.addEventListener('click', () => dialog.close());
-    closeOnBackdropClick(dialog);
-    dialog.addEventListener('close', () => {
-      abort.abort();
-      dialog.remove();
-      resolve();
+    const dialog = openModal(form, {
+      label: 'Volné učebny',
+      className: 'finder-dialog rooms-dialog',
+      onClose: () => {
+        abort.abort();
+        resolve();
+      },
     });
-
-    document.body.append(dialog);
-    dialog.showModal();
-    day.focus();
+    closeBtn.addEventListener('click', () => dialog.close());
+    time.day.focus();
     void load();
   });
 }

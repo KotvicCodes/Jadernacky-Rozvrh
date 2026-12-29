@@ -3,7 +3,7 @@
  * course (the very same code) in every other official timetable and sees
  * which of those lessons fall into their free time.
  */
-import type { Lesson, LessonDraft } from './model';
+import { overlaps, type Lesson, type LessonDraft, type Slot } from './model';
 
 /** One official timetable to search, e.g. "Bc1JCF2". */
 export interface CatalogTimetable {
@@ -50,12 +50,6 @@ export function subjectKey(subject: string): string {
 /** Whether a lesson can be replaced here: only exercises, whose codes end in "cv" (MAN1cv, ANA3 cv). */
 export function isReplaceable(subject: string): boolean {
   return subjectKey(subject).endsWith('cv');
-}
-
-type Slot = Pick<LessonDraft, 'day' | 'start' | 'duration'>;
-
-export function overlaps(a: Slot, b: Slot): boolean {
-  return a.day === b.day && a.start < b.start + b.duration && b.start < a.start + a.duration;
 }
 
 const sameSlot = (a: Slot, b: Slot) => a.day === b.day && a.start === b.start && a.duration === b.duration;

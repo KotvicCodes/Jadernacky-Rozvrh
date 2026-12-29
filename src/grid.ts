@@ -2,6 +2,7 @@ import { DAYS, FIRST_HOUR, HOUR_COUNT, LAST_HOUR, paletteColor } from './config'
 import { h } from './dom';
 import { enablePointerDrag, pageAutoScrolls, type DragPoint } from './drag';
 import { startInlineEdit } from './inline-edit';
+import { slotLabel } from './labels';
 import { formatHour, layoutDay, type Lesson, type Schedule } from './model';
 import { sourceNames, type ReplacementOption } from './replacements';
 
@@ -58,7 +59,7 @@ function pct(hours: number): string {
 export function lessonLabel(lesson: Lesson): string {
   const parts = [
     lesson.subject || 'Bez názvu',
-    `${DAYS[lesson.day]} ${formatHour(lesson.start)}–${formatHour(lesson.start + lesson.duration)}`,
+    slotLabel(lesson),
     lesson.room && `učebna ${lesson.room}`,
     lesson.lecturer && `vyučující ${lesson.lecturer}`,
   ];
@@ -261,7 +262,7 @@ function renderLesson(
 function optionLabel(option: ReplacementOption): string {
   const parts = [
     `Náhrada ${option.subject}`,
-    `${DAYS[option.day]} ${formatHour(option.start)}–${formatHour(option.start + option.duration)}`,
+    slotLabel(option),
     option.room && `učebna ${option.room}`,
     option.lecturer && `vyučující ${option.lecturer}`,
     `rozvrhy ${sourceNames(option)}`,

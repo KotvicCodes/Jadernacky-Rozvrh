@@ -6,7 +6,7 @@
  */
 import type { CatalogTimetable } from '../replacements';
 import { parseOfficialTimetable, parseRoomTimetables, type RoomTimetable } from './official-data';
-import { loadManifest, manifestUrl, timetableLabel, type FjfiManifest } from './web';
+import { loadManifest, manifestUrl, programShortCode, timetableLabel, type FjfiManifest } from './manifest';
 
 export const CATALOG_CACHE = 'jaderka-rozvrh:fjfi-timetables';
 const CONCURRENCY = 6;
@@ -64,7 +64,7 @@ function entries(manifest: FjfiManifest): Entry[] {
   return manifest.years.flatMap((year) => year.programs.flatMap((program) => program.kruhs.map((kruh) => ({
     url: new URL(kruh.file, base).href,
     id: kruh.id,
-    short: `${program.code}${program.kruhs.length > 1 && kruh.kruh !== null ? kruh.kruh : ''}`,
+    short: programShortCode(program, kruh),
     label: timetableLabel(year, program, kruh),
   }))));
 }

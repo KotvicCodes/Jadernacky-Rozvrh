@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -16,7 +17,8 @@ import {
 } from '../scripts/fjfi-site.mjs';
 import { parseRoomCodes, parseRooms, parseTeacherNames, updateProgramSource } from '../scripts/fjfi-metadata.mjs';
 import { PROGRAMS } from '../src/config';
-import { groupPrograms, kruhChoices, parseManifest, pickFjfiTimetable, splitProgramName, timetableLabel, timetableShortLabel, type FjfiProgram } from '../src/import/web';
+import { parseManifest, timetableLabel, timetableShortLabel, type FjfiProgram } from '../src/import/manifest';
+import { groupPrograms, kruhChoices, pickFjfiTimetable, splitProgramName } from '../src/import/web';
 
 const bs1Html = readFileSync(join(process.cwd(), 'tests/fixtures/fjfi-bs1.html'), 'utf8');
 
@@ -325,8 +327,8 @@ describe('pickFjfiTimetable', () => {
 
     document.querySelector('form')!.requestSubmit();
     const result = await picked;
-    expect(result).toMatchObject({ schedule: { specId: 'JCF2' }, label: '1. ročník Bc. – Jaderná a částicová fyzika, 2. kruh', shortLabel: '1. ročník Bc. – JCF2' });
-    expect(result!.schedule.lessons).toEqual([expect.objectContaining({ subject: 'MAN', id: expect.any(String) })]);
+    expect(result).toMatchObject({ specId: 'JCF2', name: '1. ročník Bc. – JCF2' });
+    expect(result!.lessons).toEqual([expect.objectContaining({ subject: 'MAN', id: expect.any(String) })]);
     expect(calls.map((u) => new URL(u).pathname)).toEqual([
       `${import.meta.env.BASE_URL}fjfi/manifest.json`,
       `${import.meta.env.BASE_URL}fjfi/Bc1JCF2.json`,
@@ -354,7 +356,7 @@ describe('pickFjfiTimetable', () => {
     change('specialization', 'Fyzika plazmatu a termojaderné fúze');
     change('kruh', '2. kruh');
     document.querySelector('form')!.requestSubmit();
-    expect(await picked).toMatchObject({ schedule: { specId: 'FI_FPTF2' }, shortLabel: '1. ročník Bc. – FI_FPTF2' });
+    expect(await picked).toMatchObject({ specId: 'FI_FPTF2', name: '1. ročník Bc. – FI_FPTF2' });
     expect(calls.at(-1)).toMatch(/\/fjfi\/Bc1FI_FPTF2\.json$/);
 
     const reopened = pickFjfiTimetable();
@@ -367,7 +369,7 @@ describe('pickFjfiTimetable', () => {
     change('program', 'Jaderná a částicová fyzika');
     expect(select('specialization').closest('label')!.hidden).toBe(true);
     document.querySelector('form')!.requestSubmit();
-    expect(await reopened).toMatchObject({ schedule: { specId: 'JCF1' } });
+    expect(await reopened).toMatchObject({ specId: 'JCF1' });
   });
 
   it('explains a missing manifest and resolves null on close', async () => {
@@ -390,7 +392,7 @@ describe('pickFjfiTimetable', () => {
     expect(document.querySelector('.status')!.textContent).toMatch(/nepodařilo/);
     expect(document.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
     document.querySelector('form')!.requestSubmit();
-    expect(await picked).toMatchObject({ schedule: { lessons: [expect.objectContaining({ subject: 'MAN' })] } });
+    expect(await picked).toMatchObject({ lessons: [expect.objectContaining({ subject: 'MAN' })] });
   });
 
   it('keeps the selected program and kruh when changing degree years with different option orders', async () => {
@@ -422,6 +424,6 @@ describe('pickFjfiTimetable', () => {
       expect(select('kruh').selectedOptions[0]!.textContent).toBe('2. kruh');
     }
     document.querySelector('form')!.requestSubmit();
-    expect(await picked).toMatchObject({ schedule: { specId: 'JCF2' }, shortLabel: '1. ročník NMS – JCF2' });
+    expect(await picked).toMatchObject({ specId: 'JCF2', name: '1. ročník NMS – JCF2' });
   });
 });
