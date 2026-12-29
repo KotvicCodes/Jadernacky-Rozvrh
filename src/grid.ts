@@ -52,6 +52,11 @@ const LANE_MIN_HEIGHT = 32;
 const ALT_LANE_HEIGHT = 38;
 const ALT_STRIP_PADDING = 6;
 
+/** data-focus keys (see keepFocus) of the controls on the timetable and in the finder's list. */
+export const lessonFocusKey = (id: string) => `lesson:${id}`;
+export const slotFocusKey = (day: number, hour: number) => `slot:${day}:${hour}`;
+export const optionFocusKey = (place: 'grid' | 'list', key: string) => `${place}-option:${key}`;
+
 function pct(hours: number): string {
   return `${(hours / HOUR_COUNT) * 100}%`;
 }
@@ -232,6 +237,7 @@ function renderLesson(
       type: 'button',
       class: `lesson${lanes > 1 ? ' lesson--compact' : ''}${state}`,
       'data-lesson-id': lesson.id,
+      'data-focus': lessonFocusKey(lesson.id),
       'aria-label': `Upravit: ${lessonLabel(lesson)}`,
       'aria-keyshortcuts': `Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown${handlers.onLessonDelete ? ' Delete' : ''}`,
       title: lessonLabel(lesson),
@@ -280,6 +286,7 @@ function renderOption(option: ReplacementOption, lane: number, lanes: number, ba
       type: 'button',
       class: `alt ${busy ? 'alt--clash' : 'alt--free'}${lanes > 1 ? ' alt--compact' : ''}`,
       'data-option-key': option.key,
+      'data-focus': optionFocusKey('grid', option.key),
       'aria-pressed': option.key === overlay.selectedKey ? 'true' : 'false',
       'aria-label': optionLabel(option),
       title: optionLabel(option),
@@ -300,16 +307,24 @@ function renderOption(option: ReplacementOption, lane: number, lanes: number, ba
   return el;
 }
 
+function setCornerText(button: HTMLElement, schedule: Schedule): void {
+  const text = schedule.specId || '—';
+  button.textContent = text;
+  button.setAttribute('aria-label', `ID rozvrhu: ${text}. Upravit`);
+}
+
+/** Shows a changed ID on a timetable that is already drawn. */
+export function updateCorner(root: HTMLElement, schedule: Schedule): void {
+  const button = root.querySelector<HTMLElement>('.corner-edit');
+  if (button) setCornerText(button, schedule);
+}
+
 /** The timetable's ID in the top-left corner; click it to type a new one. */
 function renderCorner(schedule: Schedule, handlers: GridHandlers): HTMLElement {
-  const text = schedule.specId || '—';
   const onEdit = handlers.onSpecIdEdit;
-  if (!onEdit) return h('div', { class: 'corner', role: 'columnheader' }, text);
-  const button = h(
-    'button',
-    { type: 'button', class: 'corner-edit', title: 'Klikni a napiš vlastní ID rozvrhu', 'aria-label': `ID rozvrhu: ${text}. Upravit` },
-    text,
-  );
+  if (!onEdit) return h('div', { class: 'corner', role: 'columnheader' }, schedule.specId || '—');
+  const button = h('button', { type: 'button', class: 'corner-edit', 'data-focus': 'spec-id', title: 'Klikni a napiš vlastní ID rozvrhu' });
+  setCornerText(button, schedule);
   button.addEventListener('click', () =>
     startInlineEdit(button, {
       value: schedule.specId,
@@ -369,6 +384,7 @@ export function renderGrid(schedule: Schedule, handlers: GridHandlers, overlay?:
           class: 'slot',
           'data-day': day,
           'data-hour': hour,
+          'data-focus': slotFocusKey(day, hour),
           'aria-label': `Přidat hodinu: ${dayName} ${formatHour(hour)}`,
         },
         h('span', { 'aria-hidden': 'true' }, '+'),

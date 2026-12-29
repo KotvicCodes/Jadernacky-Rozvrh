@@ -571,3 +571,113 @@ describe('Importovat menu', () => {
     expect(menu.hidden).toBe(true);
   });
 });
+
+describe('editing a name or ID and clicking elsewhere', () => {
+  it('saves the tab name without replacing the control being clicked', () => {
+    const root = setup();
+    root.querySelector<HTMLButtonElement>('.tab-add')!.click();
+    const other = tabs(root)[1]!;
+    tabs(root)[0]!.dispatchEvent(new MouseEvent('click', { detail: 2, bubbles: true }));
+    root.querySelector<HTMLInputElement>('input.tab-input')!.value = 'ZS 2026';
+    // Pressing the other tab first takes focus from the field…
+    root.querySelector<HTMLInputElement>('input.tab-input')!.blur();
+    expect(tabs(root).map((t) => t.textContent)).toEqual(['ZS 2026', 'Rozvrh 2']);
+    expect(tabs(root)[0]!.title).toContain('ZS 2026');
+    // …and the click must still land on it.
+    const next = tabs(root)[1]!;
+    expect(next.isConnected).toBe(true);
+    next.click();
+    expect(tabs(root)[1]!.getAttribute('aria-selected')).toBe('true');
+    expect(other.dataset.scheduleId).toBe(next.dataset.scheduleId);
+  });
+
+  it('saves the ID without replacing the timetable', () => {
+    const root = setup();
+    const slot = root.querySelector('.slot')!;
+    root.querySelector<HTMLButtonElement>('.corner-edit')!.click();
+    const input = root.querySelector<HTMLInputElement>('input.corner-input')!;
+    input.value = 'JCF1';
+    input.blur();
+    expect(root.querySelector('.corner-edit')!.textContent).toBe('JCF1');
+    expect(tabs(root)[0]!.textContent).toBe('JCF1');
+    expect(slot.isConnected).toBe(true);
+  });
+});
+
+describe('keyboard focus', () => {
+  it('stays on the Obor and Kruh pickers while choosing', () => {
+    const root = setup();
+    const [obor, kruh] = [...root.querySelectorAll<HTMLSelectElement>('.toolbar select')];
+    const choose = (select: HTMLSelectElement, value: string) => {
+      select.focus();
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      expect(document.activeElement).toBe(select);
+    };
+    choose(obor!, 'JCF');
+    choose(kruh!, '2');
+    choose(obor!, 'KT');
+    expect(loadState().schedules[0]!.specId).toBe('KT2');
+    choose(obor!, '');
+    expect(loadState().schedules[0]!.specId).toBe('');
+    expect(kruh!.disabled).toBe(true);
+  });
+
+  it('offers an unknown ID and an unusual kruh only while the timetable has them', () => {
+    const root = setup();
+    const [obor, kruh] = [...root.querySelectorAll<HTMLSelectElement>('.toolbar select')];
+    const setId = (id: string) => {
+      root.querySelector<HTMLButtonElement>('.corner-edit')!.click();
+      typeAndPress(root.querySelector<HTMLInputElement>('input.corner-input')!, id, 'Enter');
+    };
+    const fixed = obor!.options.length;
+    setId('Můj');
+    expect(obor!.selectedOptions[0]!.textContent).toBe('Můj');
+    setId('JI_JR4');
+    expect(obor!.options.length).toBe(fixed);
+    expect(kruh!.value).toBe('4');
+    setId('JI_JR1');
+    expect([...kruh!.options].map((o) => o.text)).toEqual(['–', '1', '2', '3']);
+  });
+
+  it('returns to a tab after switching to it or renaming it', () => {
+    const root = setup();
+    root.querySelector<HTMLButtonElement>('.tab-add')!.click();
+    tabs(root)[0]!.focus();
+    tabs(root)[0]!.click();
+    expect(document.activeElement).toBe(tabs(root)[0]);
+    tabs(root)[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true }));
+    typeAndPress(root.querySelector<HTMLInputElement>('input.tab-input')!, 'LS', 'Enter');
+    expect(document.activeElement).toBe(tabs(root)[0]);
+  });
+});
+
+describe('deleting a lesson in its dialog', () => {
+  it('can be undone like any other deletion', async () => {
+    HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+    HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new Event('close')); };
+    const root = setup();
+    root.querySelector<HTMLButtonElement>('.slot')!.click();
+    document.querySelector<HTMLInputElement>('dialog input[name="subject"]')!.value = 'MAN';
+    document.querySelector<HTMLFormElement>('dialog form')!.requestSubmit();
+    await vi.waitFor(() => expect(root.querySelector('.lesson')).not.toBeNull());
+    // Focus moves to the new lesson.
+    expect(document.activeElement).toBe(root.querySelector('.lesson'));
+    root.querySelector<HTMLButtonElement>('.lesson')!.click();
+    document.querySelector<HTMLButtonElement>('dialog .btn-danger')!.click();
+    await vi.waitFor(() => expect(root.querySelector('.lesson')).toBeNull());
+    root.querySelector<HTMLButtonElement>('.status-action')!.click();
+    expect(loadState().schedules[0]!.lessons.map((l) => l.subject)).toEqual(['MAN']);
+  });
+});
+
+describe('files that cannot be imported', () => {
+  it('says so instead of ignoring the drop', () => {
+    const root = setup();
+    const drop = new Event('drop', { cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [new File(['x'], 'rozvrh.docx')] } });
+    window.dispatchEvent(drop);
+    expect(drop.defaultPrevented).toBe(true);
+    expect(root.querySelector('.status')!.textContent).toMatch(/importovat nejde/);
+  });
+});

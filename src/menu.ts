@@ -9,8 +9,6 @@ export interface Menu {
   /** The button and its popup, to put in the toolbar. */
   element: HTMLElement;
   button: HTMLButtonElement;
-  /** Closes the popup and stops listening outside it. */
-  close(): void;
 }
 
 /**
@@ -72,5 +70,5 @@ export function renderMenu(label: string, items: readonly MenuItem[]): Menu {
     button.focus();
     items[i]!.onSelect();
   }));
-  return { element: wrap, button, close };
+  return { element: wrap, button };
 }

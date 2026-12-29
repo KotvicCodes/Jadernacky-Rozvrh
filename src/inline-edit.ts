@@ -14,14 +14,12 @@ export interface InlineEditOptions {
   keepSize?: boolean;
   /** Called with the trimmed text on Enter or when the field loses focus. */
   onCommit(value: string): void;
-  /** Called on Escape; the original element is already back in place. */
-  onCancel?(): void;
 }
 
 /**
  * Swaps `target` for a text field holding `value`. Enter or leaving the field
  * saves, Escape cancels; either way `target` is put back before the callback
- * runs (the caller usually re-renders on save).
+ * runs.
  */
 export function startInlineEdit(target: HTMLElement, options: InlineEditOptions): HTMLInputElement {
   const input = h('input', {
@@ -55,28 +53,25 @@ export function startInlineEdit(target: HTMLElement, options: InlineEditOptions)
     queueMicrotask(fit);
   }
   let done = false;
-  const finish = (save: boolean) => {
+  const finish = (save: boolean, refocus: boolean) => {
     if (done) return;
     done = true;
     if (input.isConnected) input.replaceWith(target);
-    if (save) {
-      options.onCommit(input.value.trim());
-    } else {
-      target.focus();
-      options.onCancel?.();
-    }
+    // When the field lost focus by itself, the user is already elsewhere.
+    if (refocus) target.focus();
+    if (save) options.onCommit(input.value.trim());
   };
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      finish(true);
+      finish(true, true);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      finish(false);
+      finish(false, true);
     }
   });
-  input.addEventListener('blur', () => finish(true));
+  input.addEventListener('blur', () => finish(true, false));
   // Keep clicks inside the field from reaching handlers on the parent.
   input.addEventListener('click', (e) => e.stopPropagation());
   input.addEventListener('dblclick', (e) => e.stopPropagation());

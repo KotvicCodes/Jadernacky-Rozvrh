@@ -6,6 +6,7 @@
  */
 import { paletteColor } from './config';
 import { h } from './dom';
+import { optionFocusKey } from './grid';
 import { SHORT_DAYS, countLabel, failedLabel, slotLabel } from './labels';
 import { openModal } from './modal';
 import { formatHour, type Lesson } from './model';
@@ -214,6 +215,7 @@ export function renderFinderPanel(props: FinderPanelProps): HTMLElement {
         type: 'button',
         class: `finder-item${busy ? ' finder-item--clash' : ''}`,
         'data-option-key': option.key,
+        'data-focus': optionFocusKey('list', option.key),
         'aria-pressed': option.key === selectedKey ? 'true' : 'false',
         title: option.sources.map((s) => s.label).join('\n'),
       },
