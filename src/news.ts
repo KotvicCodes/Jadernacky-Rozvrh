@@ -54,19 +54,27 @@ export function showNews(updates: readonly Update[] = UPDATES): void {
   const newest = updates[0];
   const seen = lastSeen();
   if (!newest || seen === newest.id) return;
-  // On a first visit everything is new, so there is nothing to tell apart.
-  if (seen === null && !hasSavedState()) {
+  // Without a saved timetable this is as good as a first visit: everything is new, so there is nothing to tell apart.
+  if (!hasSavedState()) {
     remember(newest.id);
     return;
   }
   const closeBtn = h('button', { type: 'button', class: 'btn btn-primary' }, 'Rozumím');
+  const heading = h('h2', { tabindex: -1 }, 'Co je nového');
   const form = h(
     'form',
     { method: 'dialog', class: 'lesson-form' },
-    h('h2', {}, 'Co je nového'),
+    heading,
     h('ul', { class: 'news-list' }, ...unseenUpdates(seen, updates).flatMap((update) => update.changes.map((change) => h('li', {}, change)))),
     h('div', { class: 'dialog-actions' }, h('span', { class: 'spacer' }), closeBtn),
   );
-  const dialog = openModal(form, { label: 'Co je nového', onClose: () => remember(newest.id) });
+  const onClose = () => {
+    // Meanwhile another browser tab with a newer version may have shown newer news. Keep its mark.
+    const now = lastSeen();
+    if (now === seen || now === null || updates.some((update) => update.id === now)) remember(newest.id);
+  };
+  const dialog = openModal(form, { label: 'Co je nového', onClose });
+  // Focusing the button would scroll a long list to its end.
+  heading.focus();
   closeBtn.addEventListener('click', () => dialog.close());
 }

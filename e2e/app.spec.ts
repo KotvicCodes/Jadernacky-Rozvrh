@@ -194,6 +194,18 @@ test('tells a returning user what is new, once @phone', async ({ page }) => {
   await expect(news).toHaveCount(0);
 });
 
+test('news too long for the window opens at the top', async ({ page }) => {
+  await addLesson(page, 'MAN');
+  await page.evaluate(() => localStorage.removeItem('jaderka-rozvrh:news-seen'));
+  await page.setViewportSize({ width: 400, height: 300 });
+  await page.reload();
+  const news = page.getByRole('dialog', { name: 'Co je nového' });
+  await expect(news.getByRole('heading')).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(news).toHaveCount(0);
+});
+
 test('the whole week fits a phone @phone', async ({ page }) => {
   const { page: pageWidth, board } = await page.evaluate(() => ({
     page: document.documentElement.scrollWidth - document.documentElement.clientWidth,

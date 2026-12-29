@@ -61,6 +61,37 @@ describe('Co je nového', () => {
     expect(shown()).toEqual(['druhá', 'třetí']);
   });
 
+  it('stays hidden for as long as there is no saved timetable', () => {
+    showNews([first]);
+    showNews([second, first]);
+    expect(popup()).toBeNull();
+    saveState(initialState());
+    showNews([second, first]);
+    expect(popup()).toBeNull();
+  });
+
+  it('closed in a browser tab with an older version, does not bring newer news back', () => {
+    saveState(initialState());
+    showNews([first]);
+    const older = popup()!;
+    showNews([second, first]);
+    [...document.querySelectorAll('dialog')].at(-1)!.close();
+    older.close();
+    showNews([second, first]);
+    expect(popup()).toBeNull();
+  });
+
+  it('counts as seen when a browser tab with an older version was closed first', () => {
+    saveState(initialState());
+    showNews([first]);
+    const older = popup()!;
+    showNews([second, first]);
+    older.close();
+    popup()!.close();
+    showNews([second, first]);
+    expect(popup()).toBeNull();
+  });
+
   it('shows only the newest update when the last seen one is not listed any more', () => {
     expect(unseenUpdates('0', [third, second])).toEqual([third]);
   });

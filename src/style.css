@@ -408,6 +408,8 @@ html:has(dialog[open]) { overflow: hidden; }
 .lesson-dialog::backdrop { background: rgb(15 23 42 / 0.45); }
 .lesson-form { display: flex; flex-direction: column; gap: 0.75rem; padding: 1.25rem; }
 .lesson-form h2 { margin: 0; font-size: 1.1rem; color: var(--brand); }
+/* Focused by script only, to start reading there. */
+.lesson-form h2:focus { outline: none; }
 .field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; min-width: 0; }
 fieldset.field { border: 0; padding: 0; margin: 0; }
 fieldset.field legend { padding: 0; margin-bottom: 0.25rem; }
