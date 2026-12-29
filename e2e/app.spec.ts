@@ -172,6 +172,28 @@ test('Volné učebny scrolls as one page with its button in view @phone', async 
   await expect(dialog.locator('.rooms-busy-list li').last()).toBeInViewport({ ratio: 1 });
 });
 
+test('tells a returning user what is new, once @phone', async ({ page }) => {
+  const news = page.getByRole('dialog', { name: 'Co je nového' });
+  // A first visit has no news, and neither has the next one.
+  await expect(news).toHaveCount(0);
+  await addLesson(page, 'MAN');
+  await page.reload();
+  await expect(titles(page)).toHaveText(['MAN']);
+  await expect(news).toHaveCount(0);
+
+  // As left by a version from before the popup.
+  await page.evaluate(() => localStorage.removeItem('jaderka-rozvrh:news-seen'));
+  await page.reload();
+  await expect(news.getByRole('listitem').first()).toBeInViewport({ ratio: 1 });
+  await expect(news.getByRole('button', { name: 'Rozumím' })).toBeInViewport({ ratio: 1 });
+  await news.getByRole('button', { name: 'Rozumím' }).click();
+  await expect(news).toHaveCount(0);
+  await expect(titles(page)).toHaveText(['MAN']);
+  await page.reload();
+  await expect(titles(page)).toHaveText(['MAN']);
+  await expect(news).toHaveCount(0);
+});
+
 test('the whole week fits a phone @phone', async ({ page }) => {
   const { page: pageWidth, board } = await page.evaluate(() => ({
     page: document.documentElement.scrollWidth - document.documentElement.clientWidth,

@@ -50,6 +50,7 @@ download it as a PDF.
 - **Volné učebny** (free rooms), for teachers who need to move a lesson: pick the building (or all of them; the choice is remembered in the browser), weekday, start and length. The time is filled in from the device's clock and can be changed: it is the current two-hour block (8:00–10:00 at 9:30), or outside 8:00–20:00 and at weekends the next weekday block from 8:00. The app checks the official [room timetables](https://rozvrh.fjfi.cvut.cz/rozvrh/ucebny) and every program timetable for the whole requested time and lists the rooms with nothing scheduled then. The room timetables also have courses missing from the program timetables; if they cannot be loaded, the dialog shows an error instead of free rooms. A few rooms have no published timetable (KF-122, KLFF-LPR and KLFF-240 in December 2026), so only program timetables are checked for them. Free rooms are grouped by building, with their description and capacity. Rooms with an overlapping lesson are folded underneath with what occupies them, and when nothing is free the dialog says so and the time can be changed right there. It also warns when the time clashes with another lesson in your timetable. Only FJFI rooms in Prague are offered (Děčín and other faculties' rooms are not), and one-off bookings such as exams are not published, so check the room in KOS or Outlook before booking it. Your timetable is not changed.
 - Several schedules (e.g. one per semester) are kept side by side as tabs: click a tab to switch, double-click it (or press F2) to rename it, `+` adds a new one, and its × (or Delete) closes it after a confirmation. Drag from anywhere on a tab to reorder it (it follows the pointer and the other tabs make room; Esc or letting go far from the tab bar puts it back), or press Alt + Left/Right. Tab order and timetables are saved in the browser (`localStorage`). With the app open in several browser tabs, each takes over what the others save.
 - On phones, the complete week fits the screen using the desktop timetable proportions and a narrower weekday column. Pinch to zoom for reading or moving small lessons. Lesson, import and Volné učebny dialogs scroll as a whole, so all their fields, results and buttons stay reachable.
+- **Co je nového** (what's new): after an update, returning users see a short popup with what changed since their last visit. Once closed it stays away until the next update; the last one seen is remembered in the browser.
 
 Built with plain TypeScript and [Vite](https://vite.dev); no UI framework.
 
@@ -92,6 +93,7 @@ Unit tests run in Node. A test file that needs a DOM starts with `// @vitest-env
 | `src/app.ts` | The app's state, and what each action does to it. Saves and redraws after every change. |
 | `src/tabs.ts`, `toolbar.ts`, `grid.ts` | The tab bar, the pickers and buttons, and the timetable. They draw and report clicks, but keep no data. |
 | `src/dialog.ts`, `finder.ts`, `room-finder.ts`, `import/web.ts` | The four dialogs, built on `modal.ts`. |
+| `src/news.ts` | The Co je nového popup and the list of updates it shows. |
 | `src/model.ts`, `config.ts`, `storage.ts` | Lessons and timetables, the fixed lists (programs, colours, hours), and saving in the browser. |
 | `src/replacements.ts`, `rooms.ts` | The searches behind Nahradit hodinu and Volné učebny, without any UI. |
 | `src/render.ts`, `export.ts`, `pdf.ts`, `png.ts`, `embed.ts` | PDF and PNG export, with the timetable data embedded. |
@@ -100,12 +102,14 @@ Unit tests run in Node. A test file that needs a DOM starts with `// @vitest-env
 | `scripts/` | Fetching and recognizing the official timetables during deployment. |
 | `tests/`, `e2e/` | Unit tests and browser tests. |
 
-Two conventions keep the app pleasant to use:
+Three conventions keep the app pleasant to use:
 
 - An error meant for the user is a `UserError` with a Czech message. `userMessage()` replaces any other error
   with a general one, so raw library errors and URLs never reach the page.
 - A control that is rebuilt on redraw has a `data-focus` key, so keyboard focus returns to it (`keepFocus` in
   `src/dom.ts`).
+- A change users will notice gets an entry at the top of `UPDATES` in `src/news.ts`, in plain Czech. A new entry
+  shows the popup again; changing an existing one does not.
 
 ## Automatic updates and deployment
 

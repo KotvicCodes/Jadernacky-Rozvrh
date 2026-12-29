@@ -61,6 +61,15 @@ export function saveState(state: AppState, storage: Storage | undefined = safeSt
   }
 }
 
+/** Whether this browser holds saved timetables, that is, whether the user has worked here before. */
+export function hasSavedState(storage: Storage | undefined = safeStorage()): boolean {
+  try {
+    return Boolean(storage?.getItem(STORAGE_KEY));
+  } catch {
+    return false;
+  }
+}
+
 /** The saved state as this browser tab knows it, and changes other tabs made to it. */
 export class SavedState {
   /** What the storage held when this tab last read or wrote it. */
