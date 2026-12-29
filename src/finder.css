@@ -195,7 +195,19 @@
   .board--finder-enter .alt, .board--finder-enter .alt-window { animation: none; }
 }
 
-/* Picker dialog */
+/* Picker dialog. The dialog itself is the only scroller: a list that scrolls inside it
+   shows a second scrollbar and catches the wheel or swipe. The buttons stay in view. */
+.finder-form { padding-bottom: 0; }
+.finder-form .dialog-actions {
+  position: sticky;
+  /* One pixel lower, or rounding can leave a line of the list visible under it. */
+  bottom: -1px;
+  z-index: 1;
+  margin: 0 -1.25rem;
+  padding: 0.75rem 1.25rem calc(0.75rem + 1px);
+  border-top: 1px solid var(--find-line);
+  background: var(--bg);
+}
 .finder-form .hint, .finder-form .status { margin: 0; }
 .finder-form .hint { font-size: 0.9rem; line-height: 1.45; color: var(--muted); }
 .finder-form .finder-others { margin-top: -0.35rem; font-size: 0.8rem; }
@@ -206,11 +218,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
   gap: 0.4rem;
-  max-height: min(50dvh, 22rem);
   padding: 3px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 .finder-choice {
   position: relative;
