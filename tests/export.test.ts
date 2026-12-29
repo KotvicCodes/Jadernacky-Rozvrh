@@ -104,5 +104,8 @@ describe('export layout', () => {
     expect(exportFileName(createSchedule('Bc1JI_JR2'), 'pdf')).toBe('rozvrh-JI_JR2.pdf');
     expect(exportFileName(createSchedule('../a b'), 'png')).toBe('rozvrh-a_b.png');
     expect(exportFileName(createSchedule(''), 'pdf')).toBe('rozvrh.pdf');
+    // Without an ID, the timetable's name tells the files apart.
+    expect(exportFileName(createSchedule('', 'Můj letní 2027'), 'pdf')).toBe('rozvrh-Muj_letni_2027.pdf');
+    expect(exportFileName(createSchedule('JCF1', 'Můj'), 'pdf')).toBe('rozvrh-JCF1.pdf');
   });
 });

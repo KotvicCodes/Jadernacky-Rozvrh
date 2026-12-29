@@ -71,8 +71,11 @@ export function slotFields(initial: Slot, onChange?: () => void): SlotFields {
     duration.replaceChildren();
     for (let d = 1; d <= max; d++) duration.append(h('option', { value: d, selected: d === Math.min(selected, max) }, `${d} h`));
   };
-  fillDurations(initial.duration);
-  start.addEventListener('change', () => fillDurations(Number(duration.value)));
+  // Late starts leave less room; the chosen length comes back with an earlier one.
+  let wanted = initial.duration;
+  fillDurations(wanted);
+  start.addEventListener('change', () => fillDurations(wanted));
+  duration.addEventListener('change', () => { wanted = Number(duration.value); });
   for (const select of [day, start, duration]) select.addEventListener('change', () => onChange?.());
   return {
     element: h('div', { class: 'field-row field-row--3' }, field('Den', day), field('Začátek', start), field('Délka', duration)),
