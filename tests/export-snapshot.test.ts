@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EMBED_KEY, decodePayload } from '../src/embed';
 import { schedulePdf, schedulePng } from '../src/export';

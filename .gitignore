@@ -6,3 +6,7 @@ public/fjfi/
 .cache/
 # Written by npm run preprocess-fjfi; bundled at deploy.
 src/import/shared-corrections.json
+# Local notes for coding agents.
+CLAUDE.md
+AGENTS.md
+.claude/

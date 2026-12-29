@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HOUR_COUNT } from '../src/config';
 import { DELETE_DISTANCE, REARM_DISTANCE, dropStart, isOutside, renderGrid } from '../src/grid';

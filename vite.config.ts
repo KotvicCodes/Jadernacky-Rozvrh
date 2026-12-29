@@ -5,7 +5,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   base: process.env.BASE_PATH ?? '/Jadernacky-Rozvrh/',
   test: {
-    environment: 'jsdom',
-    passWithNoTests: true,
+    include: ['tests/**/*.test.ts'],
+    // Most tests need no DOM. Those that do start with "// @vitest-environment jsdom".
+    environment: 'node',
   },
 });

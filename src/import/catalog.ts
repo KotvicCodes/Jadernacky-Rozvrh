@@ -4,9 +4,10 @@
  * in the browser's Cache Storage stays valid until the deploy publishes a new
  * name; entries the current manifest no longer lists are removed.
  */
+import { UserError } from '../errors';
 import type { CatalogTimetable } from '../replacements';
 import { parseOfficialTimetable, parseRoomTimetables, type RoomTimetable } from './official-data';
-import { loadManifest, manifestUrl, timetableLabel, type FjfiManifest } from './web';
+import { loadManifest, manifestUrl, programShortCode, timetableLabel, type FjfiManifest } from './manifest';
 
 export const CATALOG_CACHE = 'jaderka-rozvrh:fjfi-timetables';
 const CONCURRENCY = 6;
@@ -64,15 +65,15 @@ function entries(manifest: FjfiManifest): Entry[] {
   return manifest.years.flatMap((year) => year.programs.flatMap((program) => program.kruhs.map((kruh) => ({
     url: new URL(kruh.file, base).href,
     id: kruh.id,
-    short: `${program.code}${program.kruhs.length > 1 && kruh.kruh !== null ? kruh.kruh : ''}`,
+    short: programShortCode(program, kruh),
     label: timetableLabel(year, program, kruh),
   }))));
 }
 
 /**
  * Downloads (or reads from the cache) every timetable of every year.
- * `onProgress` reports finished and total counts. Throws ManifestError when
- * the list itself is unavailable, or an Error when no timetable loaded.
+ * `onProgress` reports finished and total counts. Throws a UserError
+ * when the list itself is unavailable or no timetable loaded.
  */
 export async function loadCatalog(onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<Catalog> {
   return loadTimetables(await loadManifest(signal), onProgress, signal);
@@ -102,7 +103,7 @@ async function loadRooms(manifest: FjfiManifest, signal?: AbortSignal): Promise<
   } catch {
     if (signal?.aborted) throw signal.reason;
     if (url) await cache?.delete(url).catch(() => false);
-    throw new Error('Rozvrhy učeben se nepodařilo načíst, takže nejde poznat, které jsou volné. Zkus to prosím znovu.');
+    throw new UserError('Rozvrhy učeben se nepodařilo načíst, takže nejde poznat, které jsou volné. Zkus to prosím znovu.');
   }
 }
 
@@ -137,7 +138,7 @@ async function loadTimetables(manifest: FjfiManifest, onProgress?: (done: number
   if (signal?.aborted) throw signal.reason;
 
   const loaded = timetables.filter((t): t is CatalogTimetable => t !== null);
-  if (!loaded.length) throw new Error('Rozvrhy z webu FJFI se nepodařilo stáhnout. Zkontroluj připojení k internetu a zkus to znovu.');
+  if (!loaded.length) throw new UserError('Rozvrhy z webu FJFI se nepodařilo stáhnout. Zkontroluj připojení k internetu a zkus to znovu.');
   const keep = list.map((e) => e.url);
   if (manifest.rooms) keep.push(new URL(manifest.rooms, manifestUrl()).href);
   void pruneCache(cache, new Set(keep));

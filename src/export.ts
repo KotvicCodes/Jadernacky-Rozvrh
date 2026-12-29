@@ -8,8 +8,10 @@ import { renderToCanvas } from './render';
 const PDF_SCALE = 3;
 const PNG_SCALE = 2;
 
+/** "rozvrh-JCF1.pdf", from the ID or else the name, in plain ASCII. */
 export function exportFileName(schedule: Schedule, ext: 'pdf' | 'png'): string {
-  const base = schedule.specId.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
+  const text = (schedule.specId || schedule.name).normalize('NFD').replace(/\p{M}/gu, '');
+  const base = text.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
   return `rozvrh${base ? `-${base}` : ''}.${ext}`;
 }
 

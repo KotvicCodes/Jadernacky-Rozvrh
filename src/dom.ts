@@ -21,3 +21,21 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   }
   return el;
 }
+
+/** Focuses the control under `root` marked with this data-focus key, if there is one. */
+export function focusByKey(root: HTMLElement, key: string): void {
+  const el = [...root.querySelectorAll<HTMLElement>('[data-focus]')].find((candidate) => candidate.dataset.focus === key);
+  if (el && el !== document.activeElement) el.focus({ preventScroll: true });
+}
+
+/**
+ * Runs `update`, which may rebuild parts of `root`. If that removed the
+ * focused control, focus moves to the new one with the same data-focus key,
+ * so keyboard users are not thrown back to the top of the page.
+ */
+export function keepFocus(root: HTMLElement, update: () => void): void {
+  const focused = document.activeElement;
+  const key = focused instanceof HTMLElement && root.contains(focused) ? focused.dataset.focus : undefined;
+  update();
+  if (key !== undefined) focusByKey(root, key);
+}

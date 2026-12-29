@@ -213,6 +213,10 @@ input, select {
   color: var(--text);
   line-height: 1.25;
 }
+/* iOS zooms the page in when a field with smaller text gets focus, and stays zoomed. */
+@media (pointer: coarse) {
+  input, select { font-size: 1rem; }
+}
 /* One chevron for every dropdown, instead of each browser's own arrow and
    inner padding (which differ between selects and left text off-centre). */
 select {

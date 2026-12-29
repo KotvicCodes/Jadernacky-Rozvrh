@@ -27,6 +27,13 @@ export interface Schedule {
 
 export type LessonDraft = Omit<Lesson, 'id'>;
 
+/** When a lesson takes place. */
+export type Slot = Pick<Lesson, 'day' | 'start' | 'duration'>;
+
+export function overlaps(a: Slot, b: Slot): boolean {
+  return a.day === b.day && a.start < b.start + b.duration && b.start < a.start + a.duration;
+}
+
 const MAX_TEXT = 80;
 
 export function newId(): string {

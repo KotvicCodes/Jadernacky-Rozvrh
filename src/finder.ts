@@ -4,9 +4,12 @@
  * timetable that lists what was found. The overlay on the timetable itself
  * is drawn by grid.ts.
  */
-import { DAYS, paletteColor } from './config';
-import { closeOnBackdropClick } from './dialog';
+import { paletteColor } from './config';
 import { h } from './dom';
+import { userMessage } from './errors';
+import { optionFocusKey } from './grid';
+import { SHORT_DAYS, countLabel, failedLabel, slotLabel } from './labels';
+import { openModal } from './modal';
 import { formatHour, type Lesson } from './model';
 import { isReplaceable, sourceNames, subjectKey, type CatalogTimetable, type ReplacementOption } from './replacements';
 import './finder.css';
@@ -16,16 +19,6 @@ export interface FinderSearch {
   timetables: CatalogTimetable[];
   /** Timetables that could not be loaded. */
   failed: number;
-}
-
-const SHORT_DAYS = ['Po', 'Út', 'St', 'Čt', 'Pá'] as const;
-
-export function slotLabel(slot: { day: number; start: number; duration: number }, short = false): string {
-  return `${(short ? SHORT_DAYS : DAYS)[slot.day]} ${formatHour(slot.start)}–${formatHour(slot.start + slot.duration)}`;
-}
-
-function countLabel(n: number, one: string, few: string, many: string): string {
-  return `${n} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`;
 }
 
 /**
@@ -135,7 +128,6 @@ export function openFinderDialog(lessons: readonly Lesson[], preselectId?: strin
       status,
       h('div', { class: 'dialog-actions' }, h('span', { class: 'spacer' }), cancelBtn, submitBtn),
     );
-    const dialog = h('dialog', { class: 'lesson-dialog finder-dialog', 'aria-label': 'Nahradit hodinu' }, form);
     const lock = (on: boolean) => {
       loading = on;
       form.querySelectorAll('input').forEach((input) => (input.disabled = on));
@@ -160,22 +152,21 @@ export function openFinderDialog(lessons: readonly Lesson[], preselectId?: strin
           dialog.close();
         } catch (err) {
           if (abort.signal.aborted) return;
-          status.textContent = err instanceof Error ? err.message : 'Rozvrhy se nepodařilo načíst.';
+          status.textContent = userMessage(err, 'Rozvrhy se nepodařilo načíst. Zkus stránku načíst znovu.');
           status.classList.add('finder-error');
           lock(false);
         }
       })();
     });
     cancelBtn.addEventListener('click', () => dialog.close());
-    closeOnBackdropClick(dialog);
-    dialog.addEventListener('close', () => {
-      abort.abort();
-      dialog.remove();
-      resolve(result);
+    const dialog = openModal(form, {
+      label: 'Nahradit hodinu',
+      className: 'finder-dialog',
+      onClose: () => {
+        abort.abort();
+        resolve(result);
+      },
     });
-
-    document.body.append(dialog);
-    dialog.showModal();
     (form.querySelector<HTMLInputElement>('input[name="subject"]:checked') ?? cancelBtn).focus();
   });
 }
@@ -225,6 +216,7 @@ export function renderFinderPanel(props: FinderPanelProps): HTMLElement {
         type: 'button',
         class: `finder-item${busy ? ' finder-item--clash' : ''}`,
         'data-option-key': option.key,
+        'data-focus': optionFocusKey('list', option.key),
         'aria-pressed': option.key === selectedKey ? 'true' : 'false',
         title: option.sources.map((s) => s.label).join('\n'),
       },
@@ -256,7 +248,6 @@ export function renderFinderPanel(props: FinderPanelProps): HTMLElement {
     clashSection = details;
   }
 
-
   return h(
     'section',
     { class: 'finder-panel', 'aria-label': `Náhrada za ${skipped.subject}` },
@@ -265,6 +256,6 @@ export function renderFinderPanel(props: FinderPanelProps): HTMLElement {
     freeSection,
     clashSection,
     // Only shown when some timetables could not be searched.
-    failed ? h('p', { class: 'finder-note' }, `${countLabel(failed, 'rozvrh se nepodařilo načíst', 'rozvrhy se nepodařilo načíst', 'rozvrhů se nepodařilo načíst')}.`) : null,
+    failed ? h('p', { class: 'finder-note' }, `${failedLabel(failed)}.`) : null,
   );
 }

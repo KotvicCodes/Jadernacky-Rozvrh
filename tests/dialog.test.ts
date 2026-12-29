@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { openLessonDialog } from '../src/dialog';
 
@@ -53,6 +54,23 @@ describe('lesson dialog', () => {
     dialog.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 200, clientY: 200 }));
     dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 20, clientY: 20 }));
     expect(dialog.open).toBe(true);
+  });
+
+  it('brings the chosen length back after trying a late start', () => {
+    void openLessonDialog({ ...draft, duration: 3 });
+    const select = (name: string) => document.querySelector<HTMLSelectElement>(`select[name="${name}"]`)!;
+    const choose = (name: string, value: string) => {
+      select(name).value = value;
+      select(name).dispatchEvent(new Event('change'));
+    };
+    choose('start', '19');
+    expect([...select('duration').options].map((o) => o.value)).toEqual(['1']);
+    choose('start', '10');
+    expect(select('duration').value).toBe('3');
+    choose('duration', '4');
+    choose('start', '18');
+    choose('start', '9');
+    expect(select('duration').value).toBe('4');
   });
 
   it('rejects a subject consisting only of spaces and saves once corrected', async () => {

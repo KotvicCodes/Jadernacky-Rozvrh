@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWorker, PSM, type Worker } from 'tesseract.js';
 import { createBrowserOcr } from '../src/import/ocr-browser';
