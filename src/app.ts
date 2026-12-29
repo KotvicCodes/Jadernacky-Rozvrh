@@ -9,7 +9,7 @@ import { lessonFocusKey, optionFocusKey, renderGrid, slotFocusKey, updateCorner,
 import { countLabel } from './labels';
 import { cleanText, createSchedule, normalizeLesson, scheduleLabel, type Lesson, type Schedule } from './model';
 import { findReplacements } from './replacements';
-import { loadState, saveState, type AppState } from './storage';
+import { SavedState, type AppState } from './storage';
 import { createTabs } from './tabs';
 import { createToolbar } from './toolbar';
 import { offerUndo, type UndoOffer } from './undo';
@@ -40,7 +40,8 @@ const lessonName = (lesson: Lesson) => lesson.subject || 'Hodina';
 const importedMessage = (schedule: Schedule) => `Importováno: ${countLabel(schedule.lessons.length, 'hodina', 'hodiny', 'hodin')}.`;
 
 export class App {
-  private state: AppState = loadState();
+  private readonly saved = new SavedState();
+  private state: AppState = this.saved.load();
   private readonly boardHost = h('section', { class: 'board-host' });
   private readonly status = h('p', { class: 'status', role: 'status', 'aria-live': 'polite' });
   /** Holds "Vrátit" after a lesson is deleted; kept apart so progress messages don't clear it. */
@@ -101,6 +102,13 @@ export class App {
       if (document.querySelector('dialog[open]') || (e.target instanceof Element && e.target.closest('input, textarea, select, .menu-wrap'))) return;
       this.closeFinder();
     });
+    // Another browser tab may save too. A tab the browser had put to sleep
+    // misses the event, so check again when it comes back.
+    window.addEventListener('storage', () => this.syncFromOtherTabs());
+    window.addEventListener('pageshow', () => this.syncFromOtherTabs());
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) this.syncFromOtherTabs();
+    });
   }
 
   // --- State -----------------------------------------------------------
@@ -109,7 +117,7 @@ export class App {
     return this.schedule(this.state.activeId) ?? this.state.schedules[0]!;
   }
 
-  /** Looked up by ID after every wait, since the list may have changed meanwhile. */
+  /** Looked up by ID after every wait: the object may have been replaced by syncFromOtherTabs. */
   private schedule(id: string): Schedule | undefined {
     return this.state.schedules.find((s) => s.id === id);
   }
@@ -124,10 +132,21 @@ export class App {
     this.undo?.cancel();
     this.undo = null;
     schedule.updatedAt = Date.now();
-    const ok = saveState(this.state);
+    const ok = this.saved.save(this.state);
     this.say(ok ? message : 'Rozvrh se nepodařilo uložit v prohlížeči (soukromé okno?).');
     redraw();
     return ok;
+  }
+
+  /** Takes over what another browser tab saved, so the two don't overwrite each other's timetables. */
+  private syncFromOtherTabs(): void {
+    const theirs = this.saved.external();
+    if (!theirs) return;
+    // Which timetable is open stays each browser tab's own choice.
+    const activeId = theirs.schedules.some((s) => s.id === this.state.activeId) ? this.state.activeId : theirs.activeId;
+    const changed = JSON.stringify(theirs.schedules) !== JSON.stringify(this.state.schedules);
+    this.state = { schedules: theirs.schedules, activeId };
+    if (changed) this.render();
   }
 
   /** Runs a slow action unless the same kind is already running. */
@@ -199,7 +218,7 @@ export class App {
   private selectSchedule(id: string): void {
     if (id === this.state.activeId) return;
     this.state.activeId = id;
-    saveState(this.state);
+    this.saved.save(this.state);
     this.render();
   }
 

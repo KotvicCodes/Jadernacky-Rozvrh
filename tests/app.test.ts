@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/app';
 import { downloadPdf, downloadPng } from '../src/export';
-import { loadState } from '../src/storage';
+import { createSchedule, normalizeLesson } from '../src/model';
+import { loadState, saveState } from '../src/storage';
 
 vi.mock('../src/export', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/export')>()),
@@ -679,5 +680,32 @@ describe('files that cannot be imported', () => {
     window.dispatchEvent(drop);
     expect(drop.defaultPrevented).toBe(true);
     expect(root.querySelector('.status')!.textContent).toMatch(/importovat nejde/);
+  });
+});
+
+describe('the app open in two browser tabs', () => {
+  it('takes over what the other tab saved, keeping its own open timetable', async () => {
+    HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+    HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new Event('close')); };
+    const root = setup();
+    root.querySelector<HTMLButtonElement>('.tab-add')!.click();
+    tabs(root)[0]!.click();
+    const mine = loadState().activeId;
+    // A lesson dialog is open here while the other tab saves.
+    root.querySelector<HTMLButtonElement>('.slot')!.click();
+
+    const theirs = loadState();
+    theirs.schedules[0]!.lessons.push(normalizeLesson({ subject: 'THEIRS', day: 2, start: 10, duration: 2 }));
+    theirs.schedules.push(createSchedule('KT1'));
+    theirs.activeId = theirs.schedules[2]!.id;
+    saveState(theirs);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'jaderka-rozvrh:v1' }));
+    expect(tabs(root)).toHaveLength(3);
+    expect(tabs(root).find((t) => t.getAttribute('aria-selected') === 'true')!.dataset.scheduleId).toBe(mine);
+
+    document.querySelector<HTMLInputElement>('dialog input[name="subject"]')!.value = 'MINE';
+    document.querySelector<HTMLFormElement>('dialog form')!.requestSubmit();
+    await vi.waitFor(() => expect(loadState().schedules[0]!.lessons.map((l) => l.subject)).toEqual(['THEIRS', 'MINE']));
+    expect(loadState().schedules).toHaveLength(3);
   });
 });

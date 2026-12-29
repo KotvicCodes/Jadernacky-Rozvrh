@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSchedule, normalizeLesson } from '../src/model';
-import { loadState, parseState, saveState } from '../src/storage';
+import { SavedState, loadState, parseState, saveState } from '../src/storage';
 
 class MemoryStorage implements Storage {
   private data = new Map<string, string>();
@@ -51,5 +51,30 @@ describe('storage', () => {
       throw new Error('quota');
     };
     expect(saveState(parseState(null), broken)).toBe(false);
+  });
+
+  it('notices what another browser tab saved, once, and ignores its own saves', () => {
+    const storage = new MemoryStorage();
+    const mine = new SavedState(storage);
+    const theirs = new SavedState(storage);
+    const state = mine.load();
+    expect(mine.save(state)).toBe(true);
+    expect(mine.external()).toBeNull();
+
+    const other = theirs.load();
+    other.schedules.push(createSchedule('JCF1'));
+    theirs.save(other);
+    expect(mine.external()!.schedules.map((s) => s.specId)).toEqual(['', 'JCF1']);
+    expect(mine.external()).toBeNull();
+  });
+
+  it('keeps the open timetables when the storage was cleared or damaged meanwhile', () => {
+    const storage = new MemoryStorage();
+    const saved = new SavedState(storage);
+    saved.save(saved.load());
+    storage.clear();
+    expect(saved.external()).toBeNull();
+    storage.setItem('jaderka-rozvrh:v1', '{not json');
+    expect(saved.external()).toBeNull();
   });
 });
