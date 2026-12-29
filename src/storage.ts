@@ -76,7 +76,8 @@ export class SavedState {
   /** Persists state; returns false when the browser refuses (private mode, quota). */
   save(state: AppState): boolean {
     const ok = saveState(state, this.storage);
-    if (ok) this.known = this.read();
+    // What was written, not what is there now: another tab may already have saved again.
+    if (ok) this.known = JSON.stringify(state);
     return ok;
   }
 

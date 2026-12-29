@@ -68,6 +68,19 @@ describe('storage', () => {
     expect(mine.external()).toBeNull();
   });
 
+  it('notices another tab saving right after its own save', () => {
+    const storage = new MemoryStorage();
+    const saved = new SavedState(storage);
+    const state = saved.load();
+    const write = storage.setItem.bind(storage);
+    storage.setItem = (key, value) => {
+      write(key, value);
+      write(key, JSON.stringify({ schedules: [createSchedule('KT1')], activeId: '' }));
+    };
+    saved.save(state);
+    expect(saved.external()!.schedules[0]!.specId).toBe('KT1');
+  });
+
   it('keeps the open timetables when the storage was cleared or damaged meanwhile', () => {
     const storage = new MemoryStorage();
     const saved = new SavedState(storage);
