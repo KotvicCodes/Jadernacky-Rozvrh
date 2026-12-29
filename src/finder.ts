@@ -6,6 +6,7 @@
  */
 import { paletteColor } from './config';
 import { h } from './dom';
+import { userMessage } from './errors';
 import { optionFocusKey } from './grid';
 import { SHORT_DAYS, countLabel, failedLabel, slotLabel } from './labels';
 import { openModal } from './modal';
@@ -151,7 +152,7 @@ export function openFinderDialog(lessons: readonly Lesson[], preselectId?: strin
           dialog.close();
         } catch (err) {
           if (abort.signal.aborted) return;
-          status.textContent = err instanceof Error ? err.message : 'Rozvrhy se nepodařilo načíst.';
+          status.textContent = userMessage(err, 'Rozvrhy se nepodařilo načíst. Zkus stránku načíst znovu.');
           status.classList.add('finder-error');
           lock(false);
         }

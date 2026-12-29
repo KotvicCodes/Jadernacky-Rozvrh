@@ -5,10 +5,11 @@
  * fetch from it directly.
  */
 import { h } from '../dom';
+import { userMessage } from '../errors';
 import { field, openModal } from '../modal';
 import { createSchedule, normalizeLesson, type Schedule } from '../model';
 import {
-  ManifestError, loadManifest, manifestUrl, timetableShortLabel,
+  loadManifest, manifestUrl, timetableShortLabel,
   type FjfiKruh, type FjfiManifest, type FjfiProgram, type FjfiYear,
 } from './manifest';
 import { isObject, parseOfficialTimetable } from './official-data';
@@ -218,7 +219,7 @@ export function pickFjfiTimetable(): Promise<Schedule | null> {
       },
       (err: unknown) => {
         if (abort.signal.aborted) return;
-        status.textContent = err instanceof ManifestError ? err.message : 'Seznam rozvrhů se nepodařilo načíst.';
+        status.textContent = userMessage(err, 'Seznam rozvrhů se nepodařilo načíst.');
         status.classList.add('web-import-error');
         submitBtn.hidden = true;
         cancelBtn.textContent = 'Zavřít';

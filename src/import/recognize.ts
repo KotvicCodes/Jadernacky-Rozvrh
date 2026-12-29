@@ -1,7 +1,7 @@
 import { normalizeLesson, type Lesson } from '../model';
 import { PALETTE } from '../config';
 import { courseMatcher, type CourseMatcher } from './courses';
-import { detectBlocks, detectGeometry, specIdRect, splitMetaStrip } from './fjfi';
+import { detectBlocks, detectGeometry, specIdRect, splitMetaStrip, type DetectedBlock, type Geometry } from './fjfi';
 import { dominantColor, inkBounds, prepareForOcr, type Raster, type Rect } from './raster';
 import { snapLecturer, snapRoom } from './snap';
 
@@ -117,19 +117,37 @@ export async function readRegion(r: Raster, rect: Rect | null, s: number, engine
   return kind === 'title' ? pickCourseReading(readings, department) : pickReading(readings);
 }
 
-/**
- * Turns an official FJFI timetable image into lessons. Returns null when the
- * image is not recognised as one.
- */
+/** An official timetable found in an image, with its texts not read yet. */
+export interface TimetableImage {
+  raster: Raster;
+  geometry: Geometry;
+  blocks: DetectedBlock[];
+}
+
+/** Finds the grid and lessons of an official FJFI timetable, or null when the image is not one. Needs no OCR. */
+export function detectTimetable(raster: Raster): TimetableImage | null {
+  const geometry = detectGeometry(raster);
+  if (!geometry) return null;
+  const blocks = detectBlocks(raster, geometry);
+  return blocks.length ? { raster, geometry, blocks } : null;
+}
+
+/** Finds and reads an official FJFI timetable. Returns null when the image is not recognised as one. */
 export async function recognizeOfficial(
-  r: Raster,
+  raster: Raster,
   engine: OcrEngine,
   onProgress?: (done: number, total: number) => void,
 ): Promise<Recognized | null> {
-  const g = detectGeometry(r);
-  if (!g) return null;
-  const blocks = detectBlocks(r, g);
-  if (blocks.length === 0) return null;
+  const image = detectTimetable(raster);
+  return image && readTimetable(image, engine, onProgress);
+}
+
+/** Reads the texts of a detected timetable. */
+export async function readTimetable(
+  { raster: r, geometry: g, blocks }: TimetableImage,
+  engine: OcrEngine,
+  onProgress?: (done: number, total: number) => void,
+): Promise<Recognized> {
   const read = (rect: Rect | null, kind: TextKind, department?: string) => readRegion(r, rect, g.s, engine, kind, department);
 
   const total = blocks.length + 1;

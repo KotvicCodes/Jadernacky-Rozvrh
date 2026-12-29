@@ -4,6 +4,7 @@
  * weekday and two-hour block. Nothing in the timetable changes.
  */
 import { h } from './dom';
+import { userMessage } from './errors';
 import type { RoomCatalog } from './import/catalog';
 import { countLabel, failedLabel, slotLabel, timeRange } from './labels';
 import { field, openModal, slotFields } from './modal';
@@ -150,7 +151,7 @@ export function openRoomFinder(lessons: readonly Lesson[]): Promise<void> {
         }, abort.signal);
       } catch (err) {
         if (abort.signal.aborted) return;
-        loadError = err instanceof Error ? err.message : 'Rozvrhy se nepodařilo načíst.';
+        loadError = userMessage(err, 'Rozvrhy se nepodařilo načíst. Zkus stránku načíst znovu.');
       }
       render();
     };

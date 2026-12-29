@@ -2,6 +2,7 @@
  * The list of official timetables that scripts/preprocess-fjfi.mjs puts next
  * to the app (public/fjfi/manifest.json): its shape, validation and loading.
  */
+import { UserError } from '../errors';
 import { isObject } from './official-data';
 
 export interface FjfiKruh {
@@ -37,14 +38,12 @@ export interface FjfiManifest {
 export const MANIFEST_PATH = 'fjfi/manifest.json';
 const SAFE_FILE = /^[A-Za-z0-9_-]+\.json$/;
 
-export class ManifestError extends Error {}
-
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 
 /** Validates manifest.json (written by scripts/preprocess-fjfi.mjs) and keeps only the fields the dialog uses. */
 export function parseManifest(json: unknown): FjfiManifest {
   const fail = (what: string): never => {
-    throw new ManifestError(`Neplatný seznam rozvrhů (${what}).`);
+    throw new UserError(`Neplatný seznam rozvrhů (${what}).`);
   };
   if (!isObject(json)) return fail('není objekt');
   if (json.version !== 2) fail(`neznámá verze ${String(json.version)}`);
@@ -95,28 +94,28 @@ export function manifestUrl(): URL {
   return new URL(import.meta.env.BASE_URL + MANIFEST_PATH, window.location.href);
 }
 
-/** Loads and validates the manifest. Throws ManifestError with a Czech, user-facing message. */
+/** Loads and validates the manifest. Throws UserError with a Czech, user-facing message. */
 export async function loadManifest(signal?: AbortSignal): Promise<FjfiManifest> {
   let res: Response;
   try {
     res = await fetch(manifestUrl(), { cache: 'no-cache', signal });
   } catch (err) {
     if (signal?.aborted) throw err;
-    throw new ManifestError('Seznam rozvrhů se nepodařilo načíst. Zkontroluj připojení k internetu a zkus to znovu.');
+    throw new UserError('Seznam rozvrhů se nepodařilo načíst. Zkontroluj připojení k internetu a zkus to znovu.');
   }
   if (res.status === 404) {
-    throw new ManifestError(
+    throw new UserError(
       import.meta.env.DEV
         ? 'Seznam rozvrhů z webu FJFI tu zatím není. Spusť npm run sync-fjfi a npm run preprocess-fjfi a obnov stránku.'
         : 'Seznam rozvrhů z webu FJFI tu zatím není. Zkus to prosím později, nebo rozvrh stáhni z rozvrh.fjfi.cvut.cz a importuj ho ze zařízení.',
     );
   }
-  if (!res.ok) throw new ManifestError(`Seznam rozvrhů se nepodařilo načíst (HTTP ${res.status}).`);
+  if (!res.ok) throw new UserError(`Seznam rozvrhů se nepodařilo načíst (HTTP ${res.status}).`);
   let json: unknown;
   try {
     json = await res.json();
   } catch {
-    throw new ManifestError('Seznam rozvrhů je poškozený.');
+    throw new UserError('Seznam rozvrhů je poškozený.');
   }
   return parseManifest(json);
 }

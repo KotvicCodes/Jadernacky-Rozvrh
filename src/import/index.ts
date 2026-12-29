@@ -1,13 +1,12 @@
 import { canonicalSpecId, formatSpecId, parseSpecId } from '../config';
 import { EMBED_KEY, decodePayload } from '../embed';
-import { normalizeSchedule, type Schedule } from '../model';
+import { UserError } from '../errors';
+import { createSchedule, type Schedule } from '../model';
 import { isPdf, readPdfInfoValue } from '../pdf';
 import { isPng, readTextChunk } from '../png';
-import { recognizeOfficial } from './recognize';
+import { detectTimetable, readTimetable } from './recognize';
 
 export type ImportStatus = (message: string) => void;
-
-export class ImportError extends Error {}
 
 /**
  * Reads data embedded by our own PDF/PNG export. Such files are restored
@@ -43,6 +42,15 @@ export interface ImportResult {
   usedOcr: boolean;
 }
 
+/** Waits for `step`; if it fails, says `message` instead of the library's own error. */
+async function orExplain<T>(step: Promise<T>, message: string): Promise<T> {
+  try {
+    return await step;
+  } catch {
+    throw new UserError(message);
+  }
+}
+
 /** Imports a schedule from a PDF or image file (our export or an official one). */
 export async function importSchedule(file: Blob, fileName: string, status: ImportStatus): Promise<ImportResult> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -51,20 +59,24 @@ export async function importSchedule(file: Blob, fileName: string, status: Impor
 
   const { imageToRaster, pdfToRaster } = await import('./raster-browser');
   status('Načítám soubor…');
-  const raster = isPdf(bytes) ? await pdfToRaster(bytes) : await imageToRaster(file);
+  const raster = isPdf(bytes)
+    ? await orExplain(pdfToRaster(bytes), 'PDF se nepodařilo otevřít. Možná je poškozené nebo chráněné heslem.')
+    : await orExplain(imageToRaster(file), 'Obrázek se nepodařilo otevřít. Možná je poškozený, nebo prohlížeč jeho formát neumí. Zkus PNG nebo JPG.');
+  // Before the OCR download, which would be wasted on any other picture.
+  const image = detectTimetable(raster);
+  if (!image) {
+    throw new UserError(
+      'V souboru se nepodařilo najít rozvrh. Podporované jsou exporty z této aplikace a rozvrhy z rozvrh.fjfi.cvut.cz (PDF, PNG nebo snímek obrazovky celé tabulky).',
+    );
+  }
 
   status('Připravuji rozpoznávání textu (poprvé stahuje ~4 MB)…');
   const { createBrowserOcr } = await import('./ocr-browser');
-  const ocr = await createBrowserOcr();
+  const ocr = await orExplain(createBrowserOcr(), 'Rozpoznávání textu se nepodařilo stáhnout. Zkontroluj připojení k internetu a zkus to znovu.');
   try {
-    const result = await recognizeOfficial(raster, ocr, (done, total) => status(`Rozpoznávám text… ${done}/${total}`));
-    if (!result) {
-      throw new ImportError(
-        'V souboru se nepodařilo najít rozvrh. Podporované jsou exporty z této aplikace a rozvrhy z rozvrh.fjfi.cvut.cz (PDF, PNG nebo snímek obrazovky celé tabulky).',
-      );
-    }
-    const schedule = normalizeSchedule({ specId: guessSpecId(fileName, result.specText), lessons: result.lessons });
-    if (!schedule) throw new ImportError('Rozvrh se nepodařilo načíst.');
+    const result = await readTimetable(image, ocr, (done, total) => status(`Rozpoznávám text… ${done}/${total}`));
+    const schedule = createSchedule(guessSpecId(fileName, result.specText));
+    schedule.lessons = result.lessons;
     return { schedule, usedOcr: true };
   } finally {
     await ocr.close();
